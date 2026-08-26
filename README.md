@@ -1,9 +1,10 @@
 # GESSEC ERP
+
 > **Repositorio de exposición**
 >
-> Este repositorio es una copia pública de muestra del proyecto **GESSEC**. Contiene una instantánea saneada del código fuente y no incluye el historial de desarrollo del repositorio original, credenciales, secretos ni configuraciones privadas.
+> GESSEC comenzó como un proyecto académico de la asignatura **Fundamentos de Ingeniería del Software**, centrado en el análisis de requisitos y el diseño mediante UML. Posteriormente continué su desarrollo por iniciativa propia hasta convertirlo en una aplicación funcional con backend desplegado en AWS, cliente web y aplicación de escritorio.
 >
-> Su finalidad es exclusivamente mostrar la arquitectura, las tecnologías empleadas y el resultado del proyecto. Plataforma de gestión para empresas de seguridad: centralita Avalonia, API Spring Boot, PostgreSQL, RabbitMQ y servicio Python de informes PDF.
+> Este repositorio contiene una instantánea pública y saneada del proyecto. No incluye el historial del repositorio original, credenciales, secretos ni configuraciones privadas.
 
 ## Arquitectura
 
