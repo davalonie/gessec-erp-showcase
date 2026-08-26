@@ -1,0 +1,181 @@
+<Window x:Class="centralita.Shell.Views.LoginWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:centralita.Modules.Autenticacion.ViewModels"
+        x:DataType="vm:LoginViewModel"
+        Title="Gessec — Acceso"
+        Width="820"
+        Height="520"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        Background="#0F172A">
+
+    <Window.Styles>
+        <Style Selector="TextBox.Campo">
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+
+        <Style Selector="Button.Primary">
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.Primary:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#1D4ED8"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid ColumnDefinitions="1.05*,1.35*">
+
+        <Button Grid.ColumnSpan="2"
+                Content="⚙"
+                Click="AbrirConfiguracionConexion"
+                Width="42" Height="42"
+                Margin="16"
+                Padding="0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center"
+                Background="#1E293B"
+                Foreground="#CBD5E1"
+                BorderBrush="#475569"
+                BorderThickness="1"
+                CornerRadius="12"
+                FontSize="21"
+                Cursor="Hand"
+                ToolTip.Tip="Configurar conexión con el servidor"
+                AutomationProperties.Name="Configurar conexión con el servidor"
+                ZIndex="10"/>
+
+        <!-- PANEL DE MARCA -->
+        <Border Grid.Column="0" Background="#0F172A" Padding="40">
+            <StackPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <Image Source="{StaticResource GessecLogo}" Width="48" Height="48"
+                           VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="GesSec" Foreground="White" FontSize="46" FontWeight="Bold"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="Central de seguridad" Foreground="#94A3B8" FontSize="16" Margin="2,6,0,0"/>
+
+                <Border Height="1" Background="#1E293B" Margin="0,26,0,26"/>
+
+                <TextBlock Text="Panel de operación para urbanizaciones: llamadas, incidencias, alarmas y patrullas en tiempo real."
+                           Foreground="#CBD5E1" FontSize="14" TextWrapping="Wrap"/>
+
+                <TextBlock Text="Acceso reservado a jefes de seguridad, operadores, RRHH y administración."
+                           Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="0,16,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- FORMULARIO -->
+        <Border Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}" Padding="46,0">
+            <StackPanel VerticalAlignment="Center">
+
+                <!-- ===================  LOGIN  =================== -->
+                <StackPanel IsVisible="{Binding MostrarLogin}">
+
+                    <TextBlock Text="Iniciar sesión" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Introduce tus credenciales para continuar" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,4,0,24"/>
+
+                    <TextBlock Text="Usuario" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,6"/>
+                    <TextBox Classes="Campo"
+                             AutomationProperties.Name="Usuario"
+                             Text="{Binding Usuario, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="usuario"
+                             IsEnabled="{Binding NoEstaCargando}"/>
+
+                    <TextBlock Text="Contraseña" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="13" Margin="0,16,0,6"/>
+                    <TextBox Classes="Campo"
+                             AutomationProperties.Name="Contraseña"
+                             Text="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PasswordChar="●"
+                             PlaceholderText="••••••••"
+                             IsEnabled="{Binding NoEstaCargando}"/>
+
+                    <CheckBox Content="Recordar mi usuario"
+                              IsChecked="{Binding RecordarUsuario}"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
+                              Margin="0,16,0,0"/>
+
+                    <Button Classes="Primary"
+                            AutomationProperties.Name="Iniciar sesión"
+                            Content="Entrar"
+                            Command="{Binding IniciarSesionCommand}"
+                            IsDefault="True"
+                            HorizontalAlignment="Stretch"
+                            Margin="0,22,0,0"
+                            IsVisible="{Binding NoEstaCargando}"/>
+
+                    <Button Classes="Primary"
+                            Content="Conectando…"
+                            IsEnabled="False"
+                            HorizontalAlignment="Stretch"
+                            Margin="0,22,0,0"
+                            IsVisible="{Binding EstaCargando}"/>
+
+                </StackPanel>
+
+                <!-- ===============  CAMBIO DE CONTRASEÑA  =============== -->
+                <StackPanel IsVisible="{Binding DebeCambiarContrasena}">
+
+                    <TextBlock Text="Cambia tu contraseña" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Es tu primer acceso: define una contraseña nueva para continuar."
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,4,0,24" TextWrapping="Wrap"/>
+
+                    <TextBlock Text="Nueva contraseña" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,6"/>
+                    <TextBox Classes="Campo"
+                             AutomationProperties.Name="Nueva contraseña"
+                             Text="{Binding NuevaContrasena, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PasswordChar="●"
+                             PlaceholderText="••••••••"
+                             IsEnabled="{Binding NoEstaCargando}"/>
+
+                    <TextBlock Text="Repite la contraseña" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="13" Margin="0,16,0,6"/>
+                    <TextBox Classes="Campo"
+                             AutomationProperties.Name="Confirmar nueva contraseña"
+                             Text="{Binding ConfirmarContrasena, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PasswordChar="●"
+                             PlaceholderText="••••••••"
+                             IsEnabled="{Binding NoEstaCargando}"/>
+
+                    <Button Classes="Primary"
+                            Content="Cambiar y entrar"
+                            Command="{Binding CambiarContrasenaCommand}"
+                            HorizontalAlignment="Stretch"
+                            Margin="0,22,0,0"
+                            IsVisible="{Binding NoEstaCargando}"/>
+
+                    <Button Classes="Primary"
+                            Content="Guardando…"
+                            IsEnabled="False"
+                            HorizontalAlignment="Stretch"
+                            Margin="0,22,0,0"
+                            IsVisible="{Binding EstaCargando}"/>
+
+                </StackPanel>
+
+                <!-- MENSAJE DE ERROR (común) -->
+                <Border Background="{DynamicResource DangerSurfaceBrush}" BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1" CornerRadius="10"
+                        Padding="12,10" Margin="0,16,0,0" IsVisible="{Binding MensajeErrorVisible}">
+                    <TextBlock Text="{Binding MensajeError}" Foreground="{DynamicResource DangerTextBrush}" FontWeight="SemiBold"
+                               FontSize="13" TextWrapping="Wrap"/>
+                </Border>
+
+            </StackPanel>
+        </Border>
+
+    </Grid>
+
+</Window>

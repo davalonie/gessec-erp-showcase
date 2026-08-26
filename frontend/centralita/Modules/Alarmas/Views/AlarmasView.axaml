@@ -1,0 +1,810 @@
+<UserControl x:Class="centralita.Views.AlarmasView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:centralita.ViewModels"
+             xmlns:model="using:centralita.Models"
+             x:DataType="vm:AlarmasViewModel">
+
+    <UserControl.Styles>
+
+        <!-- Cabecera de columnas del listado -->
+        <Style Selector="TextBlock.ColHeader">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#6B7280"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+
+        <Style Selector="ComboBox.FiltroCombo">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="120"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style Selector="TextBox.FiltroTexto">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="200"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- Filas del listado: anulamos el padding/margin por defecto del
+             ListBoxItem para que el contenido quede alineado con la cabecera -->
+        <Style Selector="ListBox.AlarmasLista &gt; ListBoxItem:selected Border.FilaAlarma">
+            <Setter Property="Background" Value="{DynamicResource SelectionBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SelectionBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
+
+    </UserControl.Styles>
+
+    <Grid Background="{DynamicResource AppBackgroundBrush}">
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="100"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- TARJETAS SUPERIORES -->
+        <Grid Grid.Row="0">
+
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0"
+                    Classes="Card"
+                    Margin="0,0,16,16">
+
+                <StackPanel>
+                    <TextBlock Text="Total alarmas"
+                               Classes="MutedText"/>
+
+                    <TextBlock Text="{Binding TotalAlarmas}"
+                               FontSize="32"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1"
+                    Classes="Card"
+                    Margin="0,0,16,16">
+
+                <StackPanel>
+                    <TextBlock Text="Activas"
+                               Classes="MutedText"/>
+
+                    <TextBlock Text="{Binding TotalActivas}"
+                               FontSize="32"
+                               FontWeight="Bold"
+                               Foreground="#10B981"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2"
+                    Classes="Card"
+                    Margin="0,0,0,16">
+
+                <StackPanel>
+                    <TextBlock Text="Inactivas"
+                               Classes="MutedText"/>
+
+                    <TextBlock Text="{Binding TotalInactivas}"
+                               FontSize="32"
+                               FontWeight="Bold"
+                               Foreground="#EF4444"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+        </Grid>
+
+        <!-- FILTROS Y BOTONES (barra de herramientas a dos filas) -->
+        <Border Grid.Row="1"
+                Classes="Card"
+                Margin="0,0,0,16">
+
+            <Grid RowDefinitions="Auto,Auto">
+
+                <!-- FILA 0: TÍTULO + ACCIONES -->
+                <Grid Grid.Row="0"
+                      ColumnDefinitions="*,Auto"
+                      Margin="0,0,0,16">
+
+                    <StackPanel Grid.Column="0"
+                                VerticalAlignment="Center">
+
+                        <TextBlock Text="Gestión de alarmas"
+                                   FontSize="21"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                        <TextBlock Text="{Binding TextoMostrando}"
+                                   Classes="MutedText"
+                                   Margin="0,4,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center">
+
+                        <Button Content="Nueva alarma"
+                                Classes="PrimaryButton"
+                                Command="{Binding AbrirNuevaAlarmaCommand}"
+                                Margin="0,0,10,0"/>
+                        <Button Content="Consultar bajas" Classes="SecondaryButton" Command="{Binding AbrirBajasCommand}" IsVisible="{Binding EsAdmin}" Margin="0,0,10,0"/>
+
+                        <Button Content="Refrescar"
+                                Classes="SecondaryButton"
+                                Command="{Binding CargarAlarmasCommand}"/>
+
+                    </StackPanel>
+
+                </Grid>
+
+                <!-- FILA 1: FILTROS -->
+                <Grid Grid.Row="1"
+                      ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+
+                    <!-- URBANIZACIÓN -->
+                    <StackPanel Grid.Column="0"
+                                Margin="0,0,12,0">
+
+                        <TextBlock Text="Urbanización"
+                                   Classes="SmallLabel"/>
+
+                        <ComboBox ItemsSource="{Binding UrbanizacionesFiltro}"
+                                  SelectedItem="{Binding UrbanizacionFiltroSeleccionada}"
+                                  Classes="FiltroCombo"
+                                  MinWidth="180"/>
+                    </StackPanel>
+
+                    <!-- TIPO -->
+                    <StackPanel Grid.Column="1"
+                                Margin="0,0,12,0">
+
+                        <TextBlock Text="Tipo"
+                                   Classes="SmallLabel"/>
+
+                        <ComboBox ItemsSource="{Binding TiposFiltro}"
+                                  SelectedItem="{Binding TipoFiltroSeleccionado}"
+                                  Classes="FiltroCombo"
+                                  MinWidth="150"/>
+                    </StackPanel>
+
+                    <!-- ACTIVACIÓN -->
+                    <StackPanel Grid.Column="2"
+                                Margin="0,0,12,0">
+
+                        <TextBlock Text="Activación"
+                                   Classes="SmallLabel"/>
+
+                        <ComboBox ItemsSource="{Binding ActivacionesFiltro}"
+                                  SelectedItem="{Binding ActivacionFiltroSeleccionada}"
+                                  Classes="FiltroCombo"
+                                  MinWidth="155"/>
+                    </StackPanel>
+
+                    <!-- ESTADO -->
+                    <StackPanel Grid.Column="3"
+                                Margin="0,0,12,0">
+
+                        <TextBlock Text="Estado"
+                                   Classes="SmallLabel"/>
+
+                        <ComboBox ItemsSource="{Binding EstadosFiltro}"
+                                  SelectedItem="{Binding EstadoFiltroSeleccionado}"
+                                  Classes="FiltroCombo"
+                                  MinWidth="150"/>
+                    </StackPanel>
+
+                    <!-- BUSCAR -->
+                    <StackPanel Grid.Column="4"
+                                Margin="0,0,12,0">
+
+                        <TextBlock Text="Buscar"
+                                   Classes="SmallLabel"/>
+
+                        <TextBox Text="{Binding TextoBusqueda, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 PlaceholderText="ID, zona, urbanización..."
+                                 Classes="FiltroTexto"/>
+                    </StackPanel>
+
+                    <!-- LIMPIAR FILTROS (alineado con la fila de controles) -->
+                    <Button Grid.Column="5"
+                            Content="Limpiar filtros"
+                            Classes="SecondaryButton"
+                            VerticalAlignment="Bottom"
+                            Command="{Binding LimpiarFiltrosCommand}"/>
+
+                </Grid>
+
+            </Grid>
+
+        </Border>
+
+        <!-- CUERPO -->
+        <Grid Grid.Row="2">
+
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.72*"/>
+                <ColumnDefinition Width="1*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LISTADO -->
+            <Border Grid.Column="0"
+                    Classes="Card"
+                    Margin="0,0,16,0">
+
+                <DockPanel>
+
+                    <TextBlock DockPanel.Dock="Top"
+                               Text="Listado de alarmas"
+                               Classes="SectionTitle"/>
+
+                    <!-- CABECERA LISTADO (inset 11px = borde 1 + padding 10 de cada fila) -->
+                    <Grid DockPanel.Dock="Top"
+                          Margin="11,0,11,8">
+
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="60"/>
+                            <ColumnDefinition Width="115"/>
+                            <ColumnDefinition Width="230"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="120"/>
+                            <ColumnDefinition Width="170"/>
+                            <ColumnDefinition Width="105"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0" Text="ID"           Classes="ColHeader"/>
+                        <TextBlock Grid.Column="1" Text="Tipo"         Classes="ColHeader"/>
+                        <TextBlock Grid.Column="2" Text="Urbanización" Classes="ColHeader"/>
+                        <TextBlock Grid.Column="3" Text="Zona"         Classes="ColHeader"/>
+                        <TextBlock Grid.Column="4" Text="Activación"   Classes="ColHeader"/>
+                        <TextBlock Grid.Column="5" Text="Coordenadas"  Classes="ColHeader"/>
+                        <TextBlock Grid.Column="6" Text="Estado"       Classes="ColHeader"/>
+                    </Grid>
+
+                    <!-- PAGINACIÓN -->
+                    <Border DockPanel.Dock="Bottom" IsVisible="{Binding MostrarPaginacion}" Margin="0,10,0,0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button Content="← Anterior" Classes="SecondaryButton" Command="{Binding PaginaAnteriorCommand}" Margin="0,0,10,0"/>
+                            <TextBlock Text="{Binding TextoPaginacion}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Button Content="Siguiente →" Classes="SecondaryButton" Command="{Binding PaginaSiguienteCommand}" Margin="10,0,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- FILAS -->
+                    <ListBox ItemsSource="{Binding AlarmasFiltradas}"
+                             SelectedItem="{Binding AlarmaSeleccionada}"
+                             Classes="AlarmasLista"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="0">
+
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="model:AlarmaDto">
+
+                                <Border Classes="FilaAlarma"
+                                        Background="{DynamicResource SurfaceSecondaryBrush}"
+                                        BorderBrush="{DynamicResource AppBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="10"
+                                        Margin="0,0,0,6">
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="60"/>
+                                            <ColumnDefinition Width="115"/>
+                                            <ColumnDefinition Width="230"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="120"/>
+                                            <ColumnDefinition Width="170"/>
+                                            <ColumnDefinition Width="105"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding Id}"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   FontWeight="Bold"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Left"/>
+
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding TipoVisual}"
+                                                   Foreground="#2563EB"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Left"/>
+
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding NombreUrbanizacion}"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Left"/>
+
+                                        <TextBlock Grid.Column="3"
+                                                   Text="{Binding NombreZona}"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Left"/>
+
+                                        <TextBlock Grid.Column="4"
+                                                   Text="{Binding ActivacionManualVisual}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Left"/>
+
+                                        <TextBlock Grid.Column="5"
+                                                   Text="{Binding CoordenadasVisual}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Left"/>
+
+                                        <Border Grid.Column="6"
+                                                Background="{Binding EstadoBg}"
+                                                BorderBrush="{Binding EstadoBorde}"
+                                                BorderThickness="1"
+                                                CornerRadius="12"
+                                                Padding="8,4"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center">
+
+                                            <TextBlock Text="{Binding EstadoVisual}"
+                                                       Foreground="{Binding EstadoFg}"
+                                                       FontWeight="SemiBold"
+                                                       FontSize="12"/>
+                                        </Border>
+
+                                    </Grid>
+
+                                </Border>
+
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+
+                    </ListBox>
+
+                </DockPanel>
+
+            </Border>
+
+            <!-- DETALLE -->
+            <Border Grid.Column="1"
+                    Classes="Card">
+
+                <DockPanel>
+
+                    <TextBlock DockPanel.Dock="Top"
+                               Text="Detalle de alarma"
+                               Classes="SectionTitle"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+
+                        <StackPanel>
+
+                            <Border Background="{DynamicResource DetailHeaderSurfaceBrush}"
+                                    BorderBrush="{DynamicResource DetailHeaderBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="16"
+                                    Padding="18"
+                                    Margin="0,0,0,16">
+
+                                <StackPanel>
+                                    <TextBlock Text="{Binding TituloDetalle}"
+                                               FontSize="24"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource DetailHeaderTitleBrush}"/>
+
+                                    <TextBlock Text="Información de la alarma seleccionada"
+                                               Classes="MutedText"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+
+                            </Border>
+
+                            <Grid Margin="0,0,0,16">
+
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="140"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Row="0"
+                                           Grid.Column="0"
+                                           Text="Urbanización:"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="0"
+                                           Grid.Column="1"
+                                           Text="{Binding DetalleUrbanizacion}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="1"
+                                           Grid.Column="0"
+                                           Text="Zona:"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="1"
+                                           Grid.Column="1"
+                                           Text="{Binding DetalleZona}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="2"
+                                           Grid.Column="0"
+                                           Text="Tipo:"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="2"
+                                           Grid.Column="1"
+                                           Text="{Binding DetalleTipo}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="3"
+                                           Grid.Column="0"
+                                           Text="GPS:"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="3"
+                                           Grid.Column="1"
+                                           Text="{Binding DetalleCoordenadas}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="4"
+                                           Grid.Column="0"
+                                           Text="Estado:"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+                                <TextBlock Grid.Row="4"
+                                           Grid.Column="1"
+                                           Text="{Binding DetalleEstado}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            </Grid>
+
+                            <!-- ACCIONES NORMALES -->
+                            <Border Background="{DynamicResource SurfaceSecondaryBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="14"
+                                    Padding="14"
+                                    Margin="0,0,0,16">
+
+                                <StackPanel>
+
+                                    <TextBlock Text="Acciones"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               Margin="0,0,0,10"/>
+
+                                    <Button Content="Ver activaciones"
+                                            Classes="SecondaryButton"
+                                            HorizontalAlignment="Stretch"
+                                            Command="{Binding VerActivacionesCommand}"
+                                            IsEnabled="{Binding HayAlarmaSeleccionada}"
+                                            Margin="0,0,0,8"/>
+
+                                    <Button Content="Editar alarma"
+                                            Classes="SecondaryButton"
+                                            HorizontalAlignment="Stretch"
+                                            Command="{Binding AbrirEditarAlarmaCommand}"
+                                            IsEnabled="{Binding HayAlarmaSeleccionada}"
+                                            Margin="0,0,0,8"/>
+
+                                    <Button Content="{Binding TextoBotonEstadoAlarma}"
+                                            Classes.SecondaryButton="{Binding AlarmaSeleccionada.Activa}"
+                                            Classes.PrimaryButton="{Binding !AlarmaSeleccionada.Activa}"
+                                            HorizontalAlignment="Stretch"
+                                            Command="{Binding AbrirConfirmacionCambioEstadoCommand}" Margin="0,0,0,8"/>
+                                    <Button Content="Dar de baja" Classes="DangerButton" Command="{Binding AbrirBajaCommand}"
+                                            IsVisible="{Binding EsAdmin}" HorizontalAlignment="Stretch"/>
+
+                                </StackPanel>
+
+                            </Border>
+
+                        </StackPanel>
+
+                    </ScrollViewer>
+
+                </DockPanel>
+
+            </Border>
+
+        </Grid>
+
+        <!-- MENSAJE TEMPORAL -->
+        <Border Grid.Row="0"
+                Grid.RowSpan="3"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{Binding ColorMensajeUsuario}"
+                BorderThickness="1"
+                CornerRadius="14"
+                Padding="16,12"
+                Margin="0,0,18,18"
+                MinWidth="360"
+                MaxWidth="620"
+                BoxShadow="0 4 18 0 #22000000"
+                IsVisible="{Binding MensajeUsuarioVisible}">
+
+            <TextBlock Text="{Binding MensajeUsuario}"
+                       Foreground="{Binding ColorMensajeUsuario}"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap"/>
+
+        </Border>
+
+        <!-- ============================================================= -->
+        <!-- OVERLAY NUEVA ALARMA                                          -->
+        <!-- Pegar como ÚLTIMO hijo del Grid raíz (justo antes de         -->
+        <!-- </Grid> final), después del Border del "MENSAJE TEMPORAL",    -->
+        <!-- para que quede por encima de todo.                           -->
+        <!-- ============================================================= -->
+        <Border Grid.Row="0"
+                Grid.RowSpan="3"
+                Background="#80111827"
+                IsVisible="{Binding MostrarFormularioNuevaAlarma}">
+
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    CornerRadius="18"
+                    Padding="24"
+                    Width="480"
+                    MaxHeight="660"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1"
+                    BoxShadow="0 10 40 0 #33000000">
+
+                <DockPanel>
+
+                    <!-- CABECERA -->
+                    <StackPanel DockPanel.Dock="Top"
+                                Margin="0,0,0,18">
+
+                        <TextBlock Text="{Binding TituloFormularioAlarma}"
+                                FontSize="22"
+                                FontWeight="Bold"
+                                Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                        <TextBlock Text="{Binding SubtituloFormularioAlarma}"
+                                Classes="MutedText"
+                                Margin="0,4,0,0"/>
+                    </StackPanel>
+
+                    <!-- BOTONES (abajo del todo) -->
+                    <StackPanel DockPanel.Dock="Bottom"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Margin="0,18,0,0">
+
+                        <Button Content="Cancelar"
+                                Classes="SecondaryButton"
+                                Command="{Binding CancelarNuevaAlarmaCommand}"
+                                Margin="0,0,10,0"/>
+
+                        <Button Content="{Binding TextoBotonGuardarAlarma}"
+                                Classes="PrimaryButton"
+                                Command="{Binding GuardarNuevaAlarmaCommand}"/>
+                    </StackPanel>
+
+                    <!-- MENSAJE DE VALIDACIÓN (encima de los botones) -->
+                    <Border DockPanel.Dock="Bottom"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{Binding ColorMensajeFormulario}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,8"
+                            Margin="0,14,0,0"
+                            IsVisible="{Binding MensajeFormularioVisible}">
+
+                        <TextBlock Text="{Binding MensajeFormularioNuevaAlarma}"
+                                Foreground="{Binding ColorMensajeFormulario}"
+                                FontWeight="SemiBold"
+                                FontSize="13"
+                                TextWrapping="Wrap"/>
+                    </Border>
+
+                    <!-- CUERPO -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+
+                        <StackPanel>
+
+                            <!-- URBANIZACIÓN -->
+                            <TextBlock Text="Urbanización"
+                                    Classes="SmallLabel"/>
+
+                            <ComboBox ItemsSource="{Binding UrbanizacionesNuevaAlarma}"
+                                    SelectedItem="{Binding UrbanizacionNuevaSeleccionada}"
+                                    HorizontalAlignment="Stretch"
+                                    Height="36"
+                                    Margin="0,0,0,14"
+                                    PlaceholderText="Seleccione una urbanización">
+
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="model:UrbanizacionDto">
+                                        <TextBlock Text="{Binding Nombre}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+
+                            <!-- ZONA (depende de la urbanización) -->
+                            <TextBlock Text="Zona"
+                                    Classes="SmallLabel"/>
+
+                            <ComboBox ItemsSource="{Binding ZonasNuevaAlarma}"
+                                    SelectedItem="{Binding ZonaNuevaSeleccionada}"
+                                    IsEnabled="{Binding HayUrbanizacionNuevaSeleccionada}"
+                                    HorizontalAlignment="Stretch"
+                                    Height="36"
+                                    Margin="0,0,0,14"
+                                    PlaceholderText="Seleccione una zona">
+
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="model:ZonaDto">
+                                        <TextBlock Text="{Binding NombreZona}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+
+                            <!-- TIPO + ACTIVACIÓN -->
+                            <Grid ColumnDefinitions="*,14,*"
+                                Margin="0,0,0,14">
+
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Tipo"
+                                            Classes="SmallLabel"/>
+
+                                    <ComboBox ItemsSource="{Binding TiposNuevaAlarma}"
+                                            SelectedItem="{Binding TipoNuevaSeleccionado}"
+                                            HorizontalAlignment="Stretch"
+                                            Height="36"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Activación"
+                                            Classes="SmallLabel"/>
+
+                                    <ComboBox ItemsSource="{Binding ActivacionesNuevaAlarma}"
+                                            SelectedItem="{Binding ActivacionNuevaSeleccionada}"
+                                            HorizontalAlignment="Stretch"
+                                            Height="36"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- LATITUD + LONGITUD -->
+                            <Grid ColumnDefinitions="*,14,*">
+
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Latitud"
+                                            Classes="SmallLabel"/>
+
+                                    <TextBox Text="{Binding LatitudNueva, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            PlaceholderText="42.343992"
+                                            Height="36"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Longitud"
+                                            Classes="SmallLabel"/>
+
+                                    <TextBox Text="{Binding LongitudNueva, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            PlaceholderText="-3.696906"
+                                            Height="36"/>
+                                </StackPanel>
+                            </Grid>
+
+                        </StackPanel>
+
+                    </ScrollViewer>
+
+                </DockPanel>
+
+            </Border>
+
+        </Border>
+
+        <!-- POP-UP: CONFIRMAR HABILITAR / DESHABILITAR -->
+        <Border Grid.Row="0" Grid.RowSpan="3" Background="#80111827" IsVisible="{Binding MostrarConfirmacionCambioEstado}">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="440"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #33000000">
+                <StackPanel>
+                    <TextBlock Text="{Binding TituloConfirmacionCambioEstado}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="{Binding TextoConfirmacionCambioEstado}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="13" Margin="0,8,0,12"/>
+                    <TextBox Text="{Binding ConfirmacionCambioEstadoId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="Escriba el ID de la alarma" Height="36"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                        <Button Content="Cancelar" Classes="SecondaryButton" Command="{Binding CancelarCambioEstadoCommand}" Margin="0,0,10,0"/>
+                        <Button Content="{Binding TextoBotonConfirmarCambioEstado}"
+                                Classes.DangerButton="{Binding AlarmaSeleccionada.Activa}"
+                                Classes.PrimaryButton="{Binding !AlarmaSeleccionada.Activa}"
+                                Command="{Binding ConfirmarCambioEstadoCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- OVERLAY: ACTIVACIONES DE LA ALARMA -->
+        <Border Grid.Row="0" Grid.RowSpan="3" Background="#80111827" IsVisible="{Binding MostrarActivaciones}">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="560" MaxHeight="650"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #33000000">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                        <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <TextBlock Text="Activaciones" Classes="MutedText" FontSize="12"/>
+                            <TextBlock Text="{Binding TituloActivaciones}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Cerrar" Classes="SecondaryButton"
+                                VerticalAlignment="Center" Command="{Binding CerrarActivacionesCommand}"/>
+                    </Grid>
+
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding MensajeActivaciones}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,10"
+                               IsVisible="{Binding MensajeActivacionesVisible}"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="480">
+                        <ItemsControl ItemsSource="{Binding ActivacionesAlarma}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="model:AlarmaActivaDto">
+                                    <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                                            CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <TextBlock Grid.Column="0" Text="{Binding Id, StringFormat='#{0}'}"
+                                                       FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding MomentoVisual}" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                            <Border Grid.Column="2" Background="#3360A5FA" BorderBrush="#9960A5FA" BorderThickness="1"
+                                                    CornerRadius="8" Padding="8,3">
+                                                <TextBlock Text="{Binding EstadoActivacionVisual}" Foreground="#60A5FA" FontSize="12" FontWeight="SemiBold"/>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
+        <Border Grid.RowSpan="3" Background="#80111827" IsVisible="{Binding MostrarBajas}"><Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="620" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"><DockPanel><Button DockPanel.Dock="Bottom" Content="Cerrar" Classes="SecondaryButton" Command="{Binding CerrarBajasCommand}" Margin="0,16,0,0"/><TextBlock DockPanel.Dock="Top" Text="Alarmas dadas de baja" FontSize="22" FontWeight="Bold" Margin="0,0,0,16"/><ScrollViewer><ItemsControl ItemsSource="{Binding RegistrosBaja}"><ItemsControl.ItemTemplate><DataTemplate><Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8"><StackPanel><TextBlock Text="{Binding Titulo}" FontWeight="Bold"/><TextBlock Text="{Binding Detalle}" Classes="MutedText"/></StackPanel><Button Grid.Column="1" Content="Reactivar alta" Classes="PrimaryButton" Command="{Binding ReactivarCommand}"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></DockPanel></Border></Border>
+        <Border Grid.RowSpan="3" Background="#80111827" IsVisible="{Binding MostrarConfirmacionBaja}"><Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center"><StackPanel><TextBlock Text="Dar de baja la alarma" FontSize="22" FontWeight="Bold"/><TextBlock Text="Esta baja es registral y conserva las activaciones históricas." Classes="MutedText" Margin="0,8,0,12"/><TextBox Text="{Binding MotivoBaja}" MaxLength="500" AcceptsReturn="True" MinHeight="80"/><TextBlock Text="{Binding ErrorBaja}" Foreground="#EF4444" Margin="0,8,0,0"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0"><Button Content="Volver" Classes="SecondaryButton" Command="{Binding CancelarBajaCommand}" Margin="0,0,10,0"/><Button Content="Dar de baja" Classes="DangerButton" Command="{Binding DarDeBajaCommand}"/></StackPanel></StackPanel></Border></Border>
+    </Grid>
+
+</UserControl>

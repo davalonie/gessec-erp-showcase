@@ -1,0 +1,24 @@
+<span class="status-badge @CssClass">@DisplayText</span>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string? Text { get; set; }
+
+    private string Normalized => (Value ?? string.Empty).Trim().ToUpperInvariant();
+    private string DisplayText => Text ?? Humanize(Value);
+    private string CssClass => Normalized switch
+    {
+        "ALTA" or "ACTIVA" or "RECIBIDA" or "ERROR" or "PENDIENTE" => "status-danger",
+        "MEDIA" or "VERIFICANDO" or "CONFIRMADA" or "EN_CURSO" or "EN ATENCIÓN" or "EN_ATENCION" or "ASIGNADA" or "EN_LUGAR" or "AUSENCIA" => "status-warning",
+        "BAJA" or "RESUELTA" or "ACTIVO" or "EN SERVICIO LIBRE" or "DISPONIBLE" => "status-success",
+        "INACTIVA" or "INACTIVO" or "CANCELADA" or "CADUCADO" or "FALSA" or "SIN_CONTRATO" => "status-neutral",
+        _ => "status-info"
+    };
+
+    public static string Humanize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "—";
+        string text = value.Replace('_', ' ').Trim().ToLowerInvariant();
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
+}

@@ -1,0 +1,154 @@
+@page "/urbanizaciones"
+@attribute [Authorize(Policy = "Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.UrbanizacionesApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Urbanizaciones</PageTitle>
+<h1>Urbanizaciones</h1>
+<form @onsubmit="SearchAsync"><label>Buscar <input @bind="search" /></label>
+    <label>Contrato <select @bind="contractFilter"><option>Todos</option><option>Vigente</option><option>Futuro</option><option>Caducado</option><option>Sin contrato</option></select></label>
+    <button type="submit">Buscar</button></form>
+<button @onclick="() => showCreate = true">Nueva urbanización</button>
+<AuthorizeView Roles="ROLE_ADMIN"><Authorized>
+    <button class="button-secondary" @onclick="ToggleInactiveAsync">@(showInactive ? "Ocultar bajas" : "Consultar bajas")</button>
+</Authorized></AuthorizeView>
+@if(showInactive)
+{
+    <section><h2>Urbanizaciones dadas de baja</h2>
+    @if(inactive.Count==0){<p>No hay urbanizaciones dadas de baja.</p>}else{<table><thead><tr><th>Nombre</th><th></th></tr></thead><tbody>
+    @foreach(var item in inactive){<tr><td>@item.Nombre</td><td><button disabled="@saving" @onclick="()=>ReactivateAsync(item.Id)">Reactivar</button></td></tr>}
+    </tbody></table>}</section>
+}
+@if (showCreate) { <DialogModal Title="Nueva urbanización" OnClose="CloseCreate"><label>Nombre <input @bind="newName" @bind:event="oninput" /></label>@if (createError is not null) { <p role="alert">@createError</p> }<div class="modal-actions"><button disabled="@(saving || string.IsNullOrWhiteSpace(newName))" @onclick="CreateUrbanizationAsync">@(saving ? "Creando…" : "Crear urbanización")</button><button class="button-secondary" @onclick="CloseCreate">Cancelar</button></div></DialogModal> }
+@if (error is not null) { <p role="alert">@error</p> }
+@if (loading) { <p>Cargando…</p> }
+else
+{
+    <p>@resultPage.Estadisticas.Total urbanizaciones · @resultPage.Estadisticas.ZonasTotales zonas · @resultPage.Estadisticas.ConContrato con contrato</p>
+    <table><thead><tr><th>Nombre</th><th>Residencias</th><th>Zonas comunes</th><th>Contrato</th><th></th></tr></thead><tbody>
+    @foreach (var item in resultPage.Content)
+    { <tr><td>@item.Nombre</td><td>@item.NumResidencias</td><td>@item.NumZonasComunes</td><td><StatusBadge Value="@(item.ContratoEstado ?? "SIN_CONTRATO")" /></td>
+        <td><button @onclick="() => SelectAsync(item)">Gestionar</button>
+            <AuthorizeView Roles="ROLE_ADMIN"><Authorized><button class="button-danger" disabled="@saving" @onclick="() => pendingDeactivation = item">Dar de baja</button></Authorized></AuthorizeView>
+        </td></tr> }
+    </tbody></table>
+    <Pagination CurrentPage="currentPage" TotalPages="resultPage.TotalPages" PageChanged="GoToPageAsync" />
+}
+@if (selected is not null)
+{
+    <DialogModal Title="@selected.Nombre" OnClose="@(() => selected = null)">
+        <h3>Nuevo contrato</h3>
+        <label>Patrullas semanales <input type="number" min="0" @bind="contract.NumMinPatrullasSemanales" /></label>
+        <label>Respuesta (minutos) <input type="number" min="0" @bind="contract.TiempoRespuesta" /></label>
+        <label>Penalización <input type="number" min="0" step="0.01" @bind="contract.PenalizacionEconomica" /></label>
+        <label>Inicio <DatePicker @bind-Value="contract.FechaContratacion" Min="2000-01-01" Max="2100-12-31" /></label>
+        <label>Fin <DatePicker @bind-Value="contract.FechaFin" Min="2000-01-01" Max="2100-12-31" /></label>
+        @if (!string.IsNullOrWhiteSpace(contract.FechaContratacion) && !string.IsNullOrWhiteSpace(contract.FechaFin) && !ContractDatesValid) { <p role="alert">El contrato debe durar al menos 3 meses y sus fechas deben estar entre los años 2000 y 2100.</p> }
+        @if(contractFeedback is not null){<p class="operation-feedback" role="status">@contractFeedback</p>}
+        @if(detailError is not null){<p class="field-error" role="alert">@detailError</p>}
+        @if(contractError is not null){<p class="field-error" role="alert">@contractError</p>}
+        <button disabled="@(saving || !ContractValid)" @onclick="CreateContractAsync">@(saving?"Registrando contrato…":"Asignar contrato")</button>
+        <h3>Nueva zona</h3>
+        <label>Tipo <select @bind="zoneType"><option value="residencia">Residencia</option><option value="comun">Zona común</option></select></label>
+        <label>Dirección o descripción <input @bind="zoneText" /></label><button disabled="@saving" @onclick="CreateZoneAsync">Crear zona</button>
+        @if(zoneError is not null){<p class="field-error" role="alert">@zoneError</p>}
+        <h3>Zonas</h3><ul>@foreach (var zone in zones) { <li>@zone.Tipo: @zone.Texto</li> }</ul>
+        <h3>Historial de contratos</h3><ul>@foreach (var item in contracts) { <li>@SpanishDate(item.FechaContratacion) – @SpanishDate(item.FechaFin) · @item.TiempoRespuesta min</li> }</ul>
+        <div class="modal-actions"><button class="button-secondary" @onclick="() => selected = null">Cerrar</button></div>
+    </DialogModal>
+}
+<DeactivationDialog Visible="@(pendingDeactivation is not null)" Working="saving" Error="@error" Message="@($"La urbanización {pendingDeactivation?.Nombre} dejará de estar disponible y conservará su historial.")" OnConfirm="DeactivateAsync" OnCancel="@(() => pendingDeactivation = null)" />
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private Centralita.Shared.Urbanizaciones.UrbanizacionListadoResponse resultPage = new();
+    private Centralita.Shared.Urbanizaciones.UrbanizacionListadoDto? selected;
+    private Centralita.Shared.Urbanizaciones.UrbanizacionListadoDto? pendingDeactivation;
+    private List<Centralita.Shared.Urbanizaciones.ContratoDto> contracts = [];
+    private List<Centralita.Shared.Urbanizaciones.ZonaListadoDto> zones = [];
+    private List<Centralita.Shared.References.UrbanizacionReferenciaDto> inactive = [];
+    private Centralita.Shared.Urbanizaciones.ContratoCreateRequest contract = new();
+    private string search = string.Empty, contractFilter = "Todos", newName = string.Empty;
+    private string zoneType = "residencia", zoneText = string.Empty;
+    private string? error, createError, detailError, contractError, contractFeedback, zoneError;
+    private int currentPage;
+    private bool loading, saving, showCreate,showInactive;
+    private bool ContractDatesValid => DateOnly.TryParse(contract.FechaContratacion, out var start) && DateOnly.TryParse(contract.FechaFin, out var end) && start.Year >= 2000 && end.Year <= 2100 && end >= start.AddMonths(3);
+    private bool ContractValid => contract.NumMinPatrullasSemanales >= 0 && contract.TiempoRespuesta > 0 && contract.PenalizacionEconomica >= 0 && ContractDatesValid;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task SearchAsync() { currentPage = 0; await LoadAsync(); }
+    private async Task GoToPageAsync(int value) { currentPage = value; await LoadAsync(); }
+    private async Task LoadAsync()
+    {
+        loading = true; error = null;
+        try { resultPage = await Api.GetListAsync(currentPage, 20, search, contractFilter, lifetime.Token); }
+        catch (Centralita.ApiClient.ApiException ex) when ((int)ex.Problem.Status == 401) { Expire(); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) { error = "No se pudieron cargar las urbanizaciones."; }
+        finally { loading = false; }
+    }
+    private async Task SelectAsync(Centralita.Shared.Urbanizaciones.UrbanizacionListadoDto value)
+    {
+        selected = value; contract = new() { UrbanizacionId = value.Id }; detailError = contractError = contractFeedback = zoneError = null;
+        await ReloadDetailsAsync();
+    }
+    private async Task ReloadDetailsAsync()
+    {
+        if (selected is null) return;
+        long requestedUrbanizationId = selected.Id;
+        try
+        {
+            Task<List<Centralita.Shared.Urbanizaciones.ContratoDto>> contractTask = Api.GetContractsAsync(requestedUrbanizationId, lifetime.Token);
+            Task<List<Centralita.Shared.Urbanizaciones.ZonaListadoDto>> zoneTask = Api.GetZonesAsync(requestedUrbanizationId, lifetime.Token);
+            await Task.WhenAll(contractTask, zoneTask);
+            if (selected?.Id != requestedUrbanizationId) return;
+            contracts = contractTask.Result;
+            zones = zoneTask.Result;
+        }
+        catch (Centralita.ApiClient.ApiException ex) { detailError = ex.Message; }
+    }
+    private async Task CreateUrbanizationAsync()
+    {
+        if (saving || string.IsNullOrWhiteSpace(newName)) return; saving = true; createError = null;
+        try { await Api.CreateAsync(newName.Trim(), $"web-urb-{Guid.NewGuid():N}", lifetime.Token); newName = string.Empty; showCreate = false; await LoadAsync(); }
+        catch (Centralita.ApiClient.ApiException ex) { createError = ex.Message; } catch (Exception) { createError = "No se pudo crear la urbanización. Inténtalo de nuevo."; } finally { saving = false; }
+    }
+    private async Task CreateContractAsync()
+    {
+        if (saving || selected is null) return; saving = true; contract.UrbanizacionId = selected.Id; contractError = contractFeedback = null;
+        try { await Api.CreateContractAsync(contract, $"web-contract-{Guid.NewGuid():N}", lifetime.Token); contract = new() { UrbanizacionId = selected.Id }; contractFeedback = "Contrato registrado correctamente."; await ReloadDetailsAsync(); await LoadAsync(); }
+        catch (Centralita.ApiClient.ApiException ex) { contractError = ex.Message; } catch(Exception) { contractError = "No se pudo registrar el contrato. Inténtalo de nuevo."; } finally { saving = false; }
+    }
+    private async Task CreateZoneAsync()
+    {
+        if (saving || selected is null || string.IsNullOrWhiteSpace(zoneText)) return; saving = true; zoneError = null;
+        try
+        {
+            string key = $"web-zone-{Guid.NewGuid():N}";
+            if (zoneType == "residencia") await Api.CreateResidenceAsync(selected.Id, zoneText.Trim(), key, lifetime.Token);
+            else await Api.CreateCommonZoneAsync(selected.Id, zoneText.Trim(), key, lifetime.Token);
+            zoneText = string.Empty; await ReloadDetailsAsync(); await LoadAsync();
+        }
+        catch (Centralita.ApiClient.ApiException ex) { zoneError = ex.Message; } catch(Exception){zoneError="No se pudo crear la zona. Inténtalo de nuevo.";} finally { saving = false; }
+    }
+    private async Task DeactivateAsync(string reason)
+    {
+        if(pendingDeactivation is null||saving)return;long id=pendingDeactivation.Id;saving=true;
+        try{await Api.DeactivateAsync(id,reason,$"web-urbanization-deactivate-{Guid.NewGuid():N}",lifetime.Token);selected=null;pendingDeactivation=null;await LoadAsync();}
+        catch(Centralita.ApiClient.ApiException ex){error=ex.Message;}finally{saving=false;}
+    }
+    private async Task ToggleInactiveAsync(){showInactive=!showInactive;if(showInactive)await LoadInactiveAsync();}
+    private async Task LoadInactiveAsync(){try{inactive=await Api.GetInactiveAsync(lifetime.Token);}catch(Centralita.ApiClient.ApiException ex){error=ex.Message;}}
+    private async Task ReactivateAsync(long id)
+    {
+        if(saving)return;saving=true;error=null;
+        try{await Api.ReactivateAsync(id,$"web-urbanization-reactivate-{Guid.NewGuid():N}",lifetime.Token);await Task.WhenAll(LoadAsync(),LoadInactiveAsync());}
+        catch(Centralita.ApiClient.ApiException ex){error=ex.Message;}finally{saving=false;}
+    }
+    private void Expire() => Navigation.NavigateTo("/session-expired", true);
+    private void CloseCreate() { showCreate = false; createError = null; }
+    private static string SpanishDate(string? value) => DateOnly.TryParse(value, out var dateValue) ? dateValue.ToString("dd/MM/yyyy") : value ?? "—";
+    public ValueTask DisposeAsync() { lifetime.Cancel(); lifetime.Dispose(); return ValueTask.CompletedTask; }
+}

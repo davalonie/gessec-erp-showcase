@@ -1,0 +1,21 @@
+@page "/"
+
+<PageTitle>GESSEC Centralita</PageTitle>
+<AuthorizeView>
+    <Authorized>
+        <section class="hero-panel">
+            <span class="eyebrow">Sesión operativa</span>
+            <h1>Centralita de seguridad</h1>
+            <p>Gestiona la operación, alarmas, incidencias, patrullas y recursos desde un único lugar.</p>
+            <div class="hero-actions"><a class="button" href="/centro-operativo">Abrir centro operativo</a></div>
+        </section>
+    </Authorized>
+    <NotAuthorized>
+        <section class="hero-panel">
+            <span class="eyebrow">Acceso profesional</span>
+            <h1>Centralita de seguridad</h1>
+            <p>Acceso reservado a personal autorizado de GESSEC.</p>
+            <div class="hero-actions"><a class="button" href="/login">Iniciar sesión</a></div>
+        </section>
+    </NotAuthorized>
+</AuthorizeView>

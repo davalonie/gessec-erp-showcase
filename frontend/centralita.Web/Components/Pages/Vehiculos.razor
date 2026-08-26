@@ -1,0 +1,147 @@
+@page "/vehiculos"
+@attribute [Authorize(Policy = "Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.VehiculosApiClient Api
+@inject NavigationManager Navigation
+@inject TimeProvider Time
+@inject TimeZoneInfo Zone
+
+<PageTitle>Vehículos</PageTitle>
+<h1>Vehículos</h1>
+<form @onsubmit="SearchAsync">
+    <label>Buscar <input @bind="search" /></label>
+    <button type="submit">Buscar</button>
+</form>
+<button @onclick="NewVehicle">Nuevo vehículo</button>
+<AuthorizeView Roles="ROLE_ADMIN"><Authorized>
+    <button class="button-secondary" @onclick="ToggleInactiveAsync">@(showInactive ? "Ocultar bajas" : "Consultar bajas")</button>
+</Authorized></AuthorizeView>
+@if(showInactive)
+{
+    <section><h2>Vehículos dados de baja</h2>
+    @if(inactive.Count==0){<p>No hay vehículos dados de baja.</p>}else{<table><thead><tr><th>Matrícula</th><th>Vehículo</th><th></th></tr></thead><tbody>
+    @foreach(var vehicle in inactive){<tr><td>@vehicle.Matricula</td><td>@vehicle.Marca @vehicle.Modelo</td><td><button disabled="@saving" @onclick="()=>ReactivateAsync(vehicle.Id)">Reactivar</button></td></tr>}
+    </tbody></table>}</section>
+}
+@if (showForm)
+{
+    <DialogModal Title="@(editingId is null ? "Nuevo vehículo" : "Editar vehículo")" OnClose="CloseForm">
+        <div class="form-grid">
+        <label>Matrícula <input @bind="form.Matricula" /></label>
+        @FieldError("matricula")
+        <label>Marca <input @bind="form.Marca" /></label>
+        @FieldError("marca")
+        <label>Modelo <input @bind="form.Modelo" /></label>
+        @FieldError("modelo")
+        <label>Fecha de matriculación <DatePicker @bind-Value="form.FechaMatriculacion" Max="@TodayIso" /></label>
+        @FieldError("fechaMatriculacion")
+        <label class="form-field-wide">Detalles <textarea @bind="form.Detalles"></textarea></label>
+        </div>
+        @if(formError is not null){<p class="field-error" role="alert">@formError</p>}
+        <div class="modal-actions"><button disabled="@saving" @onclick="SaveAsync">@(saving ? "Guardando…" : "Guardar vehículo")</button>
+        <button class="button-secondary" disabled="@saving" @onclick="CloseForm">Cancelar</button></div>
+    </DialogModal>
+}
+@if (loading) { <p>Cargando…</p> }
+else if (error is not null) { <p role="alert">@error</p> }
+else
+{
+    <table>
+        <thead><tr><th>Matrícula</th><th>Marca</th><th>Modelo</th><th>Fecha de matriculación</th><th>Acciones</th></tr></thead>
+        <tbody>
+        @foreach (var vehicle in page.Content)
+        {
+            <tr><td>@vehicle.Matricula</td><td>@vehicle.Marca</td><td>@vehicle.Modelo</td><td>@SpanishDate(vehicle.FechaMatriculacion)</td>
+                <td><button @onclick="() => EditVehicle(vehicle)">Editar</button><button class="button-danger" disabled="@saving" @onclick="() => pendingDelete = vehicle">Dar de baja</button></td></tr>
+        }
+        </tbody>
+    </table>
+    <Pagination CurrentPage="currentPage" TotalPages="page.TotalPages" PageChanged="GoToPageAsync" />
+}
+<DeactivationDialog Visible="@(pendingDelete is not null)" Working="saving" Error="@deleteError" Message="@($"El vehículo {pendingDelete?.Matricula} dejará de estar disponible y conservará su historial.")" OnConfirm="ConfirmDeleteAsync" OnCancel="CancelDelete" />
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private Centralita.Shared.Pagination.PageResponse<Centralita.Shared.Vehiculos.VehiculoDto> page = new();
+    private string search = string.Empty;
+    private string? error, formError, deleteError;
+    private int currentPage;
+    private bool loading;
+    private bool saving;
+    private bool showForm;
+    private long? editingId;
+    private Centralita.Shared.Vehiculos.VehiculoDto? pendingDelete;
+    private List<Centralita.Shared.Vehiculos.VehiculoDto> inactive = [];
+    private bool showInactive;
+    private string? operationKey;
+    private Centralita.Shared.Vehiculos.VehiculoRequest form = new();
+    private IReadOnlyDictionary<string, string[]> fieldErrors = new Dictionary<string, string[]>();
+    private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Time.GetUtcNow(), Zone).DateTime);
+    private string TodayIso => Today.ToString("yyyy-MM-dd");
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task SearchAsync() { currentPage = 0; await LoadAsync(); }
+    private async Task GoToPageAsync(int value) { currentPage = value; await LoadAsync(); }
+    private void NewVehicle()
+    {
+        editingId = null; form = new(); fieldErrors = new Dictionary<string, string[]>();
+        operationKey = null; formError = null; showForm = true;
+    }
+    private void EditVehicle(Centralita.Shared.Vehiculos.VehiculoDto vehicle)
+    {
+        editingId = vehicle.Id;
+        form = new() { Matricula = vehicle.Matricula, Marca = vehicle.Marca, Modelo = vehicle.Modelo,
+            FechaMatriculacion = vehicle.FechaMatriculacion, Detalles = vehicle.Detalles };
+        fieldErrors = new Dictionary<string, string[]>(); operationKey = null; formError = null; showForm = true;
+    }
+    private void CloseForm() { showForm = false; operationKey = null; formError = null; }
+    private RenderFragment FieldError(string field) => builder =>
+    {
+        if (fieldErrors.TryGetValue(field, out string[]? messages) && messages.Length > 0)
+            builder.AddMarkupContent(0, $"<span role=\"alert\">{System.Net.WebUtility.HtmlEncode(messages[0])}</span>");
+    };
+    private async Task SaveAsync()
+    {
+        if (saving) return;
+        if(DateOnly.TryParse(form.FechaMatriculacion,out DateOnly registration)&&registration>Today){fieldErrors=new Dictionary<string,string[]>{{"fechaMatriculacion",["La fecha de matriculación no puede ser posterior a hoy."]}};return;}
+        saving = true; formError = null; operationKey ??= $"web-veh-{Guid.NewGuid():N}";
+        try
+        {
+            if (editingId is long id) await Api.UpdateAsync(id, form, operationKey, lifetime.Token);
+            else await Api.CreateAsync(form, operationKey, lifetime.Token);
+            operationKey = null; showForm = false; await LoadAsync();
+        }
+        catch (Centralita.ApiClient.ApiException exception) when ((int)exception.Problem.Status == 401)
+        { Navigation.NavigateTo("/session-expired", forceLoad: true); }
+        catch (Centralita.ApiClient.ApiException exception)
+        { fieldErrors = exception.Problem.Errors; formError = exception.Message; }
+        finally { saving = false; }
+    }
+    private async Task<bool> DeleteAsync(long id, string reason)
+    {
+        if (saving) return false;
+        saving = true; deleteError = null; string key = $"web-veh-deactivate-{Guid.NewGuid():N}";
+        try { await Api.DeactivateAsync(id, reason, key, lifetime.Token); await LoadAsync(); return true; }
+        catch (Centralita.ApiClient.ApiException exception) when ((int)exception.Problem.Status == 401)
+        { Navigation.NavigateTo("/session-expired", forceLoad: true); return false; }
+        catch (Centralita.ApiClient.ApiException exception) { deleteError = exception.Message; return false; }
+        finally { saving = false; }
+    }
+    private async Task ConfirmDeleteAsync(string reason){if(pendingDelete is null)return;if(await DeleteAsync(pendingDelete.Id,reason))pendingDelete=null;}
+    private void CancelDelete(){pendingDelete=null;deleteError=null;}
+    private async Task ToggleInactiveAsync(){showInactive=!showInactive;if(showInactive)await LoadInactiveAsync();}
+    private async Task LoadInactiveAsync(){try{inactive=await Api.GetInactiveAsync(lifetime.Token);}catch(Centralita.ApiClient.ApiException exception){error=exception.Message;}}
+    private async Task ReactivateAsync(long id){if(saving)return;saving=true;try{await Api.ReactivateAsync(id,$"web-veh-reactivate-{Guid.NewGuid():N}",lifetime.Token);await Task.WhenAll(LoadAsync(),LoadInactiveAsync());}catch(Centralita.ApiClient.ApiException exception){error=exception.Message;}finally{saving=false;}}
+    private async Task LoadAsync()
+    {
+        loading = true; error = null;
+        try { page = await Api.GetListAsync(currentPage, 20, search, lifetime.Token); }
+        catch (Centralita.ApiClient.ApiException exception) when ((int)exception.Problem.Status == 401)
+        { Navigation.NavigateTo("/session-expired", forceLoad: true); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) { error = "No se pudo cargar el listado de vehículos."; }
+        finally { loading = false; }
+    }
+    public ValueTask DisposeAsync() { lifetime.Cancel(); lifetime.Dispose(); return ValueTask.CompletedTask; }
+    private static string SpanishDate(string? value) => DateOnly.TryParse(value, out var parsed) ? parsed.ToString("dd/MM/yyyy") : "—";
+}

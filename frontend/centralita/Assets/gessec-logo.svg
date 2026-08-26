@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Shield shape -->
+  <path d="M24 4 L6 12 L6 24 C6 34 14 42 24 46 C34 42 42 34 42 24 L42 12 Z"
+        fill="#2563EB" stroke="#1D4ED8" stroke-width="1.5"/>
+  <!-- Inner shield highlight -->
+  <path d="M24 8 L10 14 L10 24 C10 32 16 38 24 42 C32 38 38 32 38 24 L38 14 Z"
+        fill="#3B82F6" opacity="0.4"/>
+  <!-- Lock/key icon -->
+  <circle cx="24" cy="22" r="5" fill="none" stroke="white" stroke-width="2.5"/>
+  <rect x="19" y="25" width="10" height="8" rx="2" fill="white"/>
+  <!-- Keyhole -->
+  <circle cx="24" cy="28" r="1.5" fill="#2563EB"/>
+  <rect x="23" y="28" width="2" height="3" fill="#2563EB"/>
+</svg>

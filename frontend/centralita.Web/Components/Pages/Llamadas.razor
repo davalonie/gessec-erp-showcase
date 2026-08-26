@@ -1,0 +1,52 @@
+@page "/llamadas"
+@attribute [Authorize(Policy = "Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.LlamadasApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Llamadas</PageTitle><h1>Llamadas</h1>
+<form @onsubmit="SearchAsync"><label>Buscar <input @bind="search" /></label>
+<label>Operador <select @bind="operatorFilter"><option value="">Todos</option>@foreach (string item in Operators) { <option>@item</option> }</select></label>
+<button type="submit">Buscar</button></form>
+@if (error is not null) { <p role="alert">@error</p> }
+@if(selectedCall is not null){<DialogModal Title="@($"Llamada {selectedCall.Id}")" OnClose="CloseCall"><dl class="detail-list"><dt>Momento</dt><dd>@FormatMoment(selectedCall.Momento)</dd><dt>Teléfono</dt><dd>@selectedCall.Telefono</dd><dt>Operador</dt><dd>@(selectedCall.Operador is null?"—":$"{selectedCall.Operador.Nombre} {selectedCall.Operador.Apellidos}")</dd><dt>Duración</dt><dd>@Duration(selectedCall.Duracion)</dd><dt>Descripción</dt><dd>@selectedCall.Descripcion</dd></dl><div class="modal-actions"><button class="button-secondary" @onclick="CloseCall">Cerrar</button></div></DialogModal>}
+@if (loading) { <p>Cargando…</p> }
+else
+{
+    <p>@result.Estadisticas.Total llamadas · duración media @Duration(result.Estadisticas.DuracionMediaSegundos)</p>
+    <table><thead><tr><th>Momento</th><th>Teléfono</th><th>Operador</th><th>Duración</th><th>Descripción</th><th>Incidencia</th></tr></thead><tbody>
+    @foreach (var item in result.Content)
+    { <tr><td>@FormatMoment(item.Momento)</td><td>@item.Telefono</td><td>@(item.Operador is null ? "-" : $"{item.Operador.Nombre} {item.Operador.Apellidos}")</td>
+        <td>@Duration(item.Duracion)</td><td>@item.Descripcion</td><td>@if(item.IncidenciaAsociadaId is long id){<button class="button-secondary table-action" @onclick="() => OpenIncident(id)">Ver incidencia @id</button>}else{<span>—</span>}</td></tr> }
+    </tbody></table>
+    <Pagination CurrentPage="currentPage" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />
+}
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private Centralita.Shared.Llamadas.LlamadaListadoResponse result = new();
+    private Centralita.Shared.Llamadas.LlamadaDto? selectedCall;
+    [SupplyParameterFromQuery(Name="eventoId")] public long? EventId {get;set;}
+    private string search = string.Empty, operatorFilter = string.Empty;
+    private string? error;
+    private int currentPage;
+    private bool loading;
+    private IEnumerable<string> Operators => result.OpcionesFiltro.TryGetValue("operadores", out List<string>? values) ? values : [];
+    protected override async Task OnInitializedAsync(){await LoadAsync();if(EventId is long id)try{selectedCall=await Api.GetAsync(id,lifetime.Token);}catch(Centralita.ApiClient.ApiException ex){if((int)ex.Problem.Status==401)Navigation.NavigateTo("/session-expired",true);else error=ex.Message;}}
+    private void CloseCall(){selectedCall=null;Navigation.NavigateTo("/llamadas",replace:true);}
+    private void OpenIncident(long id) => Navigation.NavigateTo($"/incidencias?incidenciaId={id}");
+    private async Task SearchAsync() { currentPage = 0; await LoadAsync(); }
+    private async Task GoToPageAsync(int value) { currentPage = value; await LoadAsync(); }
+    private async Task LoadAsync()
+    {
+        loading = true; error = null;
+        try { result = await Api.GetListAsync(currentPage, 20, search, operatorFilter, lifetime.Token); }
+        catch (Centralita.ApiClient.ApiException ex) { if ((int)ex.Problem.Status == 401) Navigation.NavigateTo("/session-expired", true); else error = ex.Message; }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { loading = false; }
+    }
+    private static string Duration(long seconds) => $"{seconds / 60:00}:{seconds % 60:00}";
+    private static string FormatMoment(string? value) => DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.None, out DateTime date) ? date.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("es-ES")) : value ?? "-";
+    public ValueTask DisposeAsync() { lifetime.Cancel(); lifetime.Dispose(); return ValueTask.CompletedTask; }
+}

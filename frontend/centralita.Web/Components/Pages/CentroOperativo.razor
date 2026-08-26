@@ -1,0 +1,122 @@
+@page "/centro-operativo"
+@attribute [Authorize(Policy="Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.CentroOperativoApiClient Api
+@inject Centralita.ApiClient.ActivacionesApiClient Activations
+@inject Centralita.ApiClient.IncidenciasApiClient Incidents
+@inject Centralita.ApiClient.UrbanizacionesApiClient Urbanizations
+@inject centralita.Web.Realtime.WebRealtimeService Realtime
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Centro operativo</PageTitle>
+<h1>Centro operativo</h1><p aria-live="polite">Tiempo real: @Realtime.Status</p><button disabled="@Realtime.AudioEnabled" @onclick="EnableAudioAsync">@(Realtime.AudioEnabled?"Audio activado":"Activar audio")</button>
+@if(error is not null){<p role="alert">@error</p>} @if(loading){<p>Cargando…</p>}else{<div class="stat-grid"><article class="stat-card stat-card-warning"><span>Activaciones pendientes</span><strong>@summary.Estadisticas.ActivacionesPendientes</strong></article><article class="stat-card stat-card-danger"><span>Incidencias activas</span><strong>@summary.Estadisticas.IncidenciasActivas</strong></article><article class="stat-card stat-card-success"><span>Patrullas disponibles</span><strong>@summary.Estadisticas.PatrullasDisponibles</strong></article></div>
+<h2>Activaciones pendientes</h2>
+@if(selectedActivation is not null){<DialogModal Title="Gestionar activación"><h2>Gestionar activación #@selectedActivation.Id</h2><p>@selectedActivation.Tipo · @selectedActivation.Urbanizacion</p><label>Estado <select @bind="activationState"><option>RECIBIDA</option><option>VERIFICANDO</option><option>CONFIRMADA</option><option>EN_CURSO</option><option>FALSA</option><option>RESUELTA</option></select></label><button disabled="@working" @onclick="ChangeActivationStateAsync">Actualizar estado</button>@if(activationStateError is not null){<p class="field-error" role="alert">@activationStateError</p>}<h3>Crear incidencia asociada</h3><label>Prioridad <select @bind="activationIncidentPriority"><option>ALTA</option><option>MEDIA</option><option>BAJA</option></select></label><label>Descripción <textarea @bind="activationIncidentDescription" placeholder="Describe lo ocurrido"></textarea></label><button disabled="@(working || string.IsNullOrWhiteSpace(activationIncidentDescription))" @onclick="CreateActivationIncidentAsync">Crear incidencia</button>@if(activationIncidentError is not null){<p class="field-error" role="alert">@activationIncidentError</p>}<button class="button-secondary" @onclick="() => selectedActivation = null">Cerrar</button></DialogModal>}
+@if(summary.Activaciones.Count==0){<EmptyState Title="Sin activaciones pendientes" Description="Las nuevas activaciones aparecerán aquí en tiempo real." />}else{<table><thead><tr><th>ID</th><th>Momento</th><th>Urbanización</th><th>Tipo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>@foreach(var x in summary.Activaciones){<tr><td>@x.Id</td><td>@FormatMoment(x.Momento)</td><td>@x.Urbanizacion</td><td>@StatusBadge.Humanize(x.Tipo)</td><td><StatusBadge Value="@x.Estado" /></td><td><button @onclick="() => SelectActivation(x)">Gestionar</button></td></tr>}</tbody></table>}
+<h2>Incidencias activas</h2>
+@if(selectedIncident is not null){<DialogModal Title="Gestionar incidencia"><h2>Gestionar incidencia #@selectedIncident.Id</h2><p>@StatusBadge.Humanize(selectedIncident.Tipo) · @selectedIncident.Urbanizacion</p><label>Prioridad <select @bind="incidentPriority"><option>ALTA</option><option>MEDIA</option><option>BAJA</option></select></label><button disabled="@working" @onclick="ChangeIncidentPriorityAsync">Cambiar prioridad</button>@if(incidentPriorityError is not null){<p class="field-error" role="alert">@incidentPriorityError</p>}<label>Patrulla disponible <select @bind="incidentPatrolId" disabled="@(IncidentPatrols.Count==0)"><option value="0">@(IncidentPatrols.Count==0?$"No hay patrullas libres en {selectedIncident.Urbanizacion}":"Selecciona una patrulla")</option>@foreach(var patrol in IncidentPatrols){<option value="@patrol.Id">#@patrol.Id · @patrol.Matricula · @patrol.ResponsableNombre @patrol.ResponsableApellidos</option>}</select></label>@if(IncidentPatrols.Count==0){<p class="muted">Solo se pueden asignar patrullas de @selectedIncident.Urbanizacion.</p>}<button disabled="@(working || incidentPatrolId <= 0)" @onclick="AssignIncidentPatrolAsync">Asignar patrulla</button>@if(incidentAssignmentError is not null){<p class="field-error" role="alert">@incidentAssignmentError</p>}<label>Informe de resolución <textarea @bind="incidentResolution" placeholder="Describe cómo se ha resuelto"></textarea></label><button disabled="@(working || string.IsNullOrWhiteSpace(incidentResolution))" @onclick="ResolveIncidentAsync">Resolver incidencia</button>@if(incidentResolutionError is not null){<p class="field-error" role="alert">@incidentResolutionError</p>}<label>Motivo de cancelación <textarea maxlength="500" @bind="incidentCancelReason" placeholder="Indica por qué se cancela"></textarea></label><button class="button-danger" disabled="@working" @onclick="AskCancelIncident">Cancelar incidencia</button>@if(incidentCancelError is not null){<p class="field-error" role="alert">@incidentCancelError</p>}<button class="button-secondary" @onclick="() => selectedIncident = null">Cerrar</button></DialogModal>}
+<ConfirmDialog Visible="showIncidentCancelConfirmation" Working="working" Title="Cancelar incidencia" Message="@($"¿Quieres cancelar la incidencia {selectedIncident?.Id}?")" ConfirmText="Sí, cancelar incidencia" WorkingText="Cancelando…" OnConfirm="CancelIncidentAsync" OnCancel="@(() => showIncidentCancelConfirmation = false)" />
+@if(summary.Incidencias.Count==0){<EmptyState Title="Sin incidencias activas" />}else{<table><thead><tr><th>ID</th><th>Urbanización</th><th>Tipo</th><th>Prioridad</th><th>Patrulla</th><th>Acciones</th></tr></thead><tbody>@foreach(var x in summary.Incidencias){<tr><td>@x.Id</td><td>@x.Urbanizacion</td><td>@StatusBadge.Humanize(x.Tipo)</td><td><StatusBadge Value="@x.Prioridad" /></td><td>@(x.PatrullaId?.ToString()??"—")</td><td><button @onclick="() => SelectIncident(x)">Gestionar</button></td></tr>}</tbody></table>}
+<h2>Patrullas disponibles</h2>@if(summary.PatrullasDisponibles.Count==0){<EmptyState Title="No hay patrullas disponibles" />}else{<table><thead><tr><th>ID</th><th>Urbanización</th><th>Vehículo</th><th>Responsable</th></tr></thead><tbody>@foreach(var x in summary.PatrullasDisponibles){<tr><td>@x.Id</td><td>@x.Urbanizacion</td><td>@x.Matricula</td><td>@x.ResponsableNombre @x.ResponsableApellidos</td></tr>}</tbody></table>}}
+<section class="phone-incident-card">
+    <div class="phone-incident-content">
+        <header class="phone-incident-header">
+            <div>
+                <h2>Incidencia telefónica</h2>
+                <p class="muted">Localiza al residente por teléfono o registra los datos de un notificante ocasional.</p>
+            </div>
+        </header>
+        @if(operationFeedback is not null){<p class="operation-feedback" role="status">@operationFeedback</p>}
+        @if(phoneFeedback is not null){<p class="field-error" role="alert">@phoneFeedback</p>}
+        <div class="phone-search-row">
+            <label>Teléfono <input type="tel" autocomplete="tel" placeholder="Introduce el teléfono" @bind="request.Telefono" @bind:event="oninput" /></label>
+            <button disabled="@working" @onclick="FindAsync">@(working?"Buscando…":"Buscar residente")</button>
+        </div>
+        @if(phoneNotFound&&!unregisteredMode){<button class="button-secondary unregistered-action" disabled="@working" @onclick="ContinueWithoutResidentAsync">Continuar con teléfono no registrado</button>}
+        @if(resident is not null){<div class="resident-summary"><strong>@resident.NombreCompleto</strong><span>@resident.Direccion · @resident.Urbanizacion</span></div>}
+        @if(unregisteredMode)
+        {
+            <div class="optional-form-section phone-form-block">
+                <h3>Notificante no registrado</h3>
+                <p class="muted">La información quedará asociada a la llamada, sin crear un nuevo residente.</p>
+                <div class="form-grid">
+                    <label class="form-field-wide">Nombre del notificante <input maxlength="120" placeholder="Nombre y apellidos" @bind="request.Notificante" /></label>
+                    <label>Urbanización <select @bind="unregisteredUrbanizationId" @bind:after="LoadUnregisteredZonesAsync"><option value="0">Selecciona una urbanización</option>@foreach(var urbanizationOption in unregisteredUrbanizations){<option value="@urbanizationOption.Id">@urbanizationOption.Nombre</option>}</select></label>
+                    <label>Ubicación <select @bind="request.ZonaId" disabled="@(unregisteredUrbanizationId<=0||loadingUnregisteredZones)"><option value="">@(loadingUnregisteredZones?"Cargando ubicaciones…":"Selecciona una ubicación")</option>@foreach(var zoneOption in unregisteredZones){<option value="@zoneOption.Id">@zoneOption.Texto · @StatusBadge.Humanize(zoneOption.Tipo)</option>}</select></label>
+                </div>
+            </div>
+        }
+        @if(resident is not null||unregisteredMode)
+        {
+            <div class="phone-form-block incident-data-block">
+                <h3>Datos de la incidencia</h3>
+                <div class="form-grid">
+                    <label>Tipo <select @bind="request.Tipo"><option value="">Selecciona un tipo</option><option value="ACCIDENTE">Accidente</option><option value="INUNDACION">Inundación</option><option value="SOLICITUD_ASISTENCIA">Solicitud de asistencia</option><option value="OTRO">Otro</option></select></label>
+                    <label>Prioridad <select @bind="request.Prioridad"><option>ALTA</option><option>MEDIA</option><option>BAJA</option></select></label>
+                    <label class="form-field-wide">Descripción <textarea maxlength="250" placeholder="Describe brevemente la incidencia" @bind="request.Descripcion"></textarea></label>
+                </div>
+                @if(registrationMessage is not null){<p class="@(registrationFailed?"inline-operation-error":"operation-feedback")" role="@(registrationFailed?"alert":"status")">@registrationMessage</p>}
+                <div class="phone-form-actions"><button disabled="@working" @onclick="RegisterAsync">@(working?"Registrando…":"Registrar incidencia")</button></div>
+            </div>
+        }
+    </div>
+</section>
+@code{
+private readonly CancellationTokenSource lifetime=new();private Centralita.Shared.CentroOperativo.CentroOperativoResumenDto summary=new();private Centralita.Shared.CentroOperativo.IncidenciaTelefonoRequest request=new();private Centralita.Shared.CentroOperativo.ResidenteTelefonoDto? resident;private Centralita.Shared.CentroOperativo.CentroActivacionDto? selectedActivation;private Centralita.Shared.CentroOperativo.CentroIncidenciaDto? selectedIncident;private List<Centralita.Shared.Urbanizaciones.UrbanizacionListadoDto> unregisteredUrbanizations=[];private List<Centralita.Shared.Urbanizaciones.ZonaListadoDto> unregisteredZones=[];private string activationState="VERIFICANDO",activationIncidentPriority="MEDIA",activationIncidentDescription="",incidentPriority="MEDIA",incidentResolution="",incidentCancelReason="";private long incidentPatrolId,unregisteredUrbanizationId;private string? error,activationStateError,activationIncidentError,incidentPriorityError,incidentAssignmentError,incidentResolutionError,incidentCancelError,operationFeedback,phoneFeedback,registrationMessage;private bool loading,working,showIncidentCancelConfirmation,phoneNotFound,unregisteredMode,loadingUnregisteredZones,registrationFailed;
+protected override async Task OnInitializedAsync(){Realtime.Changed+=OnRealtimeChanged;Realtime.AlarmReceived+=OnAlarmReceived;await LoadAsync();}private async Task LoadAsync(){loading=true;error=null;try{summary=await Api.GetSummaryAsync(lifetime.Token)??new();}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}finally{loading=false;}}
+private void OnRealtimeChanged()=>_ = InvokeAsync(StateHasChanged);
+private void OnAlarmReceived(string body)=>_ = InvokeAsync(async()=>{await LoadAsync();StateHasChanged();});
+private async Task EnableAudioAsync(){if(await JS.InvokeAsync<bool>("centralitaRealtime.enable"))Realtime.EnableAudio();}
+private void SelectActivation(Centralita.Shared.CentroOperativo.CentroActivacionDto value){selectedActivation=value;activationState=value.Estado??"VERIFICANDO";activationIncidentPriority="MEDIA";activationIncidentDescription="";activationStateError=activationIncidentError=null;}
+private async Task ChangeActivationStateAsync()=>await WorkInline(async()=>{if(selectedActivation is null)return;await Activations.ChangeStateAsync(selectedActivation.Id,activationState,Key("activation-state"),lifetime.Token);await LoadAsync();selectedActivation=null;},value=>activationStateError=value);
+private async Task CreateActivationIncidentAsync()=>await WorkInline(async()=>{if(selectedActivation is null)return;Centralita.Shared.Activaciones.ActivacionDto? detail=await Activations.GetAsync(selectedActivation.Id,lifetime.Token);if(detail?.Alarma?.Zona is null)throw new InvalidOperationException("La activación no tiene una zona asociada.");await Incidents.CreateAsync(new(){EventoId=selectedActivation.Id,ZonaId=detail.Alarma.Zona.Id,Tipo="ALARMA_ACTIVA",Prioridad=activationIncidentPriority,Descripcion=activationIncidentDescription.Trim(),DescripcionZona=detail.Alarma.Zona.Direccion??detail.Alarma.Zona.Descripcion,AutoAsignada=false},Key("activation-incident"),lifetime.Token);await LoadAsync();selectedActivation=null;},value=>activationIncidentError=value);
+private List<Centralita.Shared.CentroOperativo.CentroPatrullaDto> IncidentPatrols=>selectedIncident is null?[]:summary.PatrullasDisponibles.Where(p=>string.Equals(p.Urbanizacion?.Trim(),selectedIncident.Urbanizacion?.Trim(),StringComparison.OrdinalIgnoreCase)).ToList();
+private void SelectIncident(Centralita.Shared.CentroOperativo.CentroIncidenciaDto value){selectedIncident=value;incidentPriority=value.Prioridad??"MEDIA";incidentResolution="";incidentCancelReason="";incidentPriorityError=incidentAssignmentError=incidentResolutionError=incidentCancelError=null;showIncidentCancelConfirmation=false;List<Centralita.Shared.CentroOperativo.CentroPatrullaDto> candidates=IncidentPatrols;incidentPatrolId=value.PatrullaId is long current&&candidates.Any(p=>p.Id==current)?current:candidates.FirstOrDefault()?.Id??0;}
+private async Task ChangeIncidentPriorityAsync()=>await WorkInline(async()=>{if(selectedIncident is null)return;await Incidents.ChangePriorityAsync(selectedIncident.Id,incidentPriority,Key("incident-priority"),lifetime.Token);await LoadAsync();selectedIncident=null;},value=>incidentPriorityError=value);
+private async Task AssignIncidentPatrolAsync()=>await WorkInline(async()=>{if(selectedIncident is null||incidentPatrolId<=0)return;await Incidents.AssignPatrolAsync(selectedIncident.Id,incidentPatrolId,Key("incident-patrol"),lifetime.Token);await LoadAsync();selectedIncident=null;},value=>incidentAssignmentError=value);
+private async Task ResolveIncidentAsync()=>await WorkInline(async()=>{if(selectedIncident is null||string.IsNullOrWhiteSpace(incidentResolution))return;await Incidents.ResolveAsync(selectedIncident.Id,incidentResolution.Trim(),Key("incident-resolve"),lifetime.Token);await LoadAsync();selectedIncident=null;},value=>incidentResolutionError=value);
+private void AskCancelIncident(){if(string.IsNullOrWhiteSpace(incidentCancelReason)){incidentCancelError="Introduce el motivo de la cancelación.";return;}incidentCancelError=null;showIncidentCancelConfirmation=true;}
+private async Task CancelIncidentAsync()=>await WorkInline(async()=>{if(selectedIncident is null||string.IsNullOrWhiteSpace(incidentCancelReason))return;await Incidents.CancelAsync(selectedIncident.Id,incidentCancelReason.Trim(),Key("incident-cancel"),lifetime.Token);showIncidentCancelConfirmation=false;await LoadAsync();selectedIncident=null;},value=>{incidentCancelError=value;if(value is not null)showIncidentCancelConfirmation=false;});
+private static string Key(string operation)=>$"web-control-{operation}-{Guid.NewGuid():N}";
+private async Task FindAsync(){if(string.IsNullOrWhiteSpace(request.Telefono)){phoneFeedback="Introduce el teléfono.";return;}operationFeedback=null;phoneFeedback=null;resident=null;phoneNotFound=false;unregisteredMode=false;request.ZonaId=null;request.Notificante=null;if(working)return;working=true;error=null;try{resident=await Api.FindResidentAsync(request.Telefono.Trim(),lifetime.Token);if(resident is null){phoneNotFound=true;phoneFeedback="No existe ningún residente registrado con ese teléfono.";}}catch(Centralita.ApiClient.ApiException ex)when((int)ex.Problem.Status==404){phoneNotFound=true;phoneFeedback="No existe ningún residente registrado con ese teléfono.";}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}finally{working=false;}}
+private async Task ContinueWithoutResidentAsync(){unregisteredMode=true;phoneFeedback=null;unregisteredUrbanizationId=0;unregisteredZones=[];try{Centralita.Shared.Urbanizaciones.UrbanizacionListadoResponse response=await Urbanizations.GetListAsync(0,100,null,null,lifetime.Token);unregisteredUrbanizations=response.Content;}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}}
+private async Task LoadUnregisteredZonesAsync(){request.ZonaId=null;unregisteredZones=[];if(unregisteredUrbanizationId<=0)return;loadingUnregisteredZones=true;try{unregisteredZones=await Urbanizations.GetZonesAsync(unregisteredUrbanizationId,lifetime.Token);}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}finally{loadingUnregisteredZones=false;}}
+private async Task RegisterAsync()
+{
+    if(working)return;
+    registrationFailed=true;
+    if(string.IsNullOrWhiteSpace(request.Telefono)){registrationMessage="Introduce el teléfono de la llamada.";return;}
+    if(string.IsNullOrWhiteSpace(request.Tipo)){registrationMessage="Selecciona el tipo de incidencia.";return;}
+    if(string.IsNullOrWhiteSpace(request.Descripcion)){registrationMessage="Introduce una descripción de la incidencia.";return;}
+    if(unregisteredMode&&string.IsNullOrWhiteSpace(request.Notificante)){registrationMessage="Introduce el nombre del notificante.";return;}
+    if(unregisteredMode&&request.ZonaId is null){registrationMessage="Selecciona la ubicación de la incidencia.";return;}
+    working=true;registrationFailed=false;registrationMessage="Registrando la llamada y su incidencia…";operationFeedback=null;error=null;
+    await InvokeAsync(StateHasChanged);
+    try
+    {
+        Centralita.Shared.CentroOperativo.IncidenciaTelefonoResponse? created=await Api.RegisterIncidentAsync(request,$"web-control-center-{Guid.NewGuid():N}",lifetime.Token);
+        registrationMessage=created is null?"Incidencia registrada correctamente.":$"Incidencia {created.IncidenciaId} registrada correctamente.";
+        request=new();resident=null;phoneNotFound=unregisteredMode=false;unregisteredUrbanizationId=0;unregisteredZones=[];
+        await InvokeAsync(StateHasChanged);
+        await LoadAsync();
+    }
+    catch(Centralita.ApiClient.ApiException ex)
+    {
+        if((int)ex.Problem.Status==401){Navigation.NavigateTo("/session-expired",true);return;}
+        registrationFailed=true;registrationMessage=string.IsNullOrWhiteSpace(ex.Message)?"El servidor no pudo registrar la incidencia.":ex.Message;
+    }
+    catch(HttpRequestException)
+    {
+        registrationFailed=true;registrationMessage="No se pudo contactar con el servidor. La incidencia no se ha registrado; vuelve a intentarlo.";
+    }
+    catch(Exception)
+    {
+        registrationFailed=true;registrationMessage="Ha ocurrido un error inesperado al registrar la incidencia. No se han borrado los datos introducidos.";
+    }
+    finally{working=false;}
+}
+private async Task Work(Func<Task> action){if(working)return;working=true;error=null;try{await action();}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}finally{working=false;}}
+private async Task WorkInline(Func<Task> action,Action<string?> setError){if(working)return;working=true;setError(null);try{await action();}catch(Centralita.ApiClient.ApiException ex){if((int)ex.Problem.Status==401)Navigation.NavigateTo("/session-expired",true);else setError(string.IsNullOrWhiteSpace(ex.Message)?"No tienes permisos para realizar esta operación.":ex.Message);}catch(InvalidOperationException ex){setError(ex.Message);}catch(HttpRequestException){setError("No se pudo contactar con el servidor. Inténtalo de nuevo.");}finally{working=false;}}
+private void Handle(Centralita.ApiClient.ApiException ex){if((int)ex.Problem.Status==401)Navigation.NavigateTo("/session-expired",true);else error=ex.Message;}private static string FormatMoment(string? value)=>centralita.Web.Localization.MadridDateTimeFormatter.Format(value);public ValueTask DisposeAsync(){Realtime.Changed-=OnRealtimeChanged;Realtime.AlarmReceived-=OnAlarmReceived;lifetime.Cancel();lifetime.Dispose();return ValueTask.CompletedTask;}}

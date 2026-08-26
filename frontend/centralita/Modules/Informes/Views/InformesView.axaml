@@ -1,0 +1,189 @@
+<UserControl x:Class="centralita.Modules.Informes.Views.InformesView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:centralita.Modules.Informes.ViewModels"
+             xmlns:controls="using:centralita.Core.Controls"
+             x:DataType="vm:InformesViewModel">
+
+    <UserControl.Styles>
+
+        <Style Selector="ComboBox.FiltroCombo">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="150"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style Selector="TextBox.FiltroTexto">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="130"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style Selector="ListBox.Lista > ListBoxItem:selected Border.Fila">
+            <Setter Property="Background" Value="{DynamicResource SelectionBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SelectionBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
+
+    </UserControl.Styles>
+
+    <Grid Background="{DynamicResource AppBackgroundBrush}" MinWidth="640">
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- TARJETA RESUMEN -->
+        <Grid Grid.Row="0" Height="100">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Classes="Card" Margin="0,0,16,16">
+                <StackPanel>
+                    <TextBlock Text="Informes generados" Classes="MutedText"/>
+                    <TextBlock Text="{Binding TotalInformes}" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Classes="Card" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Servicio" Classes="MutedText"/>
+                    <TextBlock Text="Python · Reports API" FontSize="16" FontWeight="Bold" Foreground="#2563EB" Margin="0,6,0,0"/>
+                    <TextBlock Text="Generación PDF automática · Acceso seguro mediante API" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- GENERAR INFORME -->
+        <Border Grid.Row="1" Classes="Card" Margin="0,0,0,16">
+            <Grid RowDefinitions="Auto,Auto">
+
+                <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                    <TextBlock Text="Generar informe semanal" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Si no se indican fechas, se genera la semana actual" Classes="MutedText" Margin="0,4,0,0"/>
+                </StackPanel>
+
+                <WrapPanel Grid.Row="1" Orientation="Horizontal">
+                    <StackPanel Margin="0,0,12,8">
+                        <TextBlock Text="Desde (dd/mm/aaaa)" Classes="SmallLabel"/>
+                        <CalendarDatePicker SelectedDate="{Binding FechaDesde, Converter={StaticResource FechaTextoConverter}, Mode=TwoWay}" Width="160"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,12,8">
+                        <TextBlock Text="Hasta (dd/mm/aaaa)" Classes="SmallLabel"/>
+                        <CalendarDatePicker SelectedDate="{Binding FechaHasta, Converter={StaticResource FechaTextoConverter}, Mode=TwoWay}" Width="160"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,12,8" VerticalAlignment="Bottom">
+                        <TextBlock Text=" " Classes="SmallLabel"/>
+                        <Button Content="Generar informe" Classes="PrimaryButton" Command="{Binding GenerarCommand}"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,0,8" VerticalAlignment="Bottom">
+                        <TextBlock Text=" " Classes="SmallLabel"/>
+                        <Button Content="Refrescar lista" Classes="SecondaryButton" Command="{Binding RefrescarCommand}"/>
+                    </StackPanel>
+                </WrapPanel>
+
+            </Grid>
+        </Border>
+
+        <!-- MENSAJE DE ESTADO -->
+        <controls:StatusBanner Grid.Row="2" IsVisible="{Binding MostrarMensaje}" Message="{Binding MensajeEstado}"
+                               IsError="{Binding MensajeEsError}" Margin="0,0,0,10"/>
+
+        <!-- CUERPO -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.5*" MinWidth="360"/>
+                <ColumnDefinition Width="1*" MinWidth="290"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LISTADO -->
+            <Border Grid.Column="0" Classes="Card" Margin="0,0,16,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Informes disponibles" Classes="SectionTitle"/>
+
+                    <StackPanel DockPanel.Dock="Top" IsVisible="{Binding Cargando}" Margin="0,12,0,12">
+                        <controls:LoadingOverlay IsActive="{Binding Cargando}" Message="Procesando informes…"/>
+                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgresoDescarga}" Height="5" Margin="30,8"/>
+                    </StackPanel>
+
+                    <ListBox ItemsSource="{Binding InformesFiltrados}"
+                             SelectedItem="{Binding Seleccionado}"
+                             Classes="Lista" Background="Transparent" BorderThickness="0" Padding="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:InformeItem">
+                                <Border Classes="Fila" Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,6">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <Border Grid.Column="0" Background="{Binding TipoBg}" BorderBrush="{Binding TipoBorde}" BorderThickness="1"
+                                                CornerRadius="12" Padding="8,4" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="Semanal" Foreground="{Binding TipoFg}" FontWeight="SemiBold" FontSize="12"/>
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Codigo}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Bold"/>
+                                            <TextBlock Text="{Binding PeriodoVisual}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0"/>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding TamanoVisual}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" HorizontalAlignment="Right"/>
+                                            <TextBlock Text="{Binding FechaGeneracion}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0" HorizontalAlignment="Right"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- DETALLE -->
+            <Border Grid.Column="1" Classes="Card">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Detalle del informe" Classes="SectionTitle"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel IsVisible="{Binding HaySeleccion}">
+
+                            <Border Background="{DynamicResource DetailHeaderSurfaceBrush}" BorderBrush="{DynamicResource DetailHeaderBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="18" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Seleccionado.Codigo}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource DetailHeaderTitleBrush}"/>
+                                    <TextBlock Text="Informe semanal" Foreground="{DynamicResource DetailHeaderSubtitleBrush}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Grid Margin="0,0,0,14" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Periodo:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Seleccionado.PeriodoVisual}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Generado:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Seleccionado.FechaGeneracion}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Tamaño:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Seleccionado.TamanoVisual}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Archivo:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Seleccionado.NombreArchivo}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                                <StackPanel>
+                                    <TextBlock Text="Acciones" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+                                    <Button Content="Descargar PDF" Classes="PrimaryButton" HorizontalAlignment="Stretch"
+                                            Command="{Binding DescargarCommand}"/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+        </Grid>
+
+    </Grid>
+
+</UserControl>

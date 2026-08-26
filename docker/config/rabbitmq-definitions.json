@@ -1,0 +1,42 @@
+{
+  "rabbit_version": "3.13.7",
+  "rabbitmq_version": "3.13.7",
+  "users": [
+    {
+      "name": "gessec",
+      "password_hash": "[REDACTED-HISTORICAL-SECRET]",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": ["administrator"]
+    }
+  ],
+  "vhosts": [{"name":"/"}],
+  "permissions": [
+    {
+      "user": "gessec",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
+  "queues": [
+    {
+      "name": "alarmas",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "exchanges": [],
+  "bindings": [
+    {
+      "source": "amq.topic",
+      "vhost": "/",
+      "destination": "alarmas",
+      "destination_type": "queue",
+      "routing_key": "alarmas",
+      "arguments": {}
+    }
+  ]
+}

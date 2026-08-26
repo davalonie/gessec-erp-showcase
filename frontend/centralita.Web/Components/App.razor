@@ -1,0 +1,22 @@
+@inject IConfiguration Configuration
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <script src="@Assets["theme.js"]"></script>
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <HeadOutlet />
+</head>
+<body data-idle-minutes="@IdleMinutes">
+    <Routes />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["session.js"]"></script>
+    <script src="@Assets["realtime.js"]"></script>
+</body>
+</html>
+
+@code {
+    private int IdleMinutes => Math.Clamp(Configuration.GetValue("Session:IdleMinutes", 15), 1, 480);
+}

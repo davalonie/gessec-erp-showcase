@@ -1,0 +1,14 @@
+<Project>
+  <Target Name="EnforceArchitectureBoundaries" AfterTargets="ResolveReferences">
+    <ItemGroup Condition="'$(MSBuildProjectName)' == 'centralita.Shared'">
+      <ForbiddenReference Include="@(ReferencePath)"
+        Condition="$([System.String]::Copy('%(ReferencePath.Filename)').StartsWith('Avalonia')) Or $([System.String]::Copy('%(ReferencePath.Filename)').StartsWith('Microsoft.AspNetCore'))" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(MSBuildProjectName)' == 'centralita.ApiClient'">
+      <ForbiddenReference Include="@(ReferencePath)"
+        Condition="$([System.String]::Copy('%(ReferencePath.Filename)').StartsWith('Avalonia'))" />
+    </ItemGroup>
+    <Error Condition="'@(ForbiddenReference)' != ''"
+      Text="$(MSBuildProjectName) contiene una dependencia de UI prohibida: %(ForbiddenReference.Filename)" />
+  </Target>
+</Project>

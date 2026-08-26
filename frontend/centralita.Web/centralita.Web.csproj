@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../centralita.Shared/centralita.Shared.csproj" />
+    <ProjectReference Include="../centralita.ApiClient/centralita.ApiClient.csproj" />
+  </ItemGroup>
+</Project>

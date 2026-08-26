@@ -1,0 +1,473 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  security-events: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BACKEND_IMAGE: ghcr.io/davalonie/gessec-backend
+  REPORTS_IMAGE: ghcr.io/davalonie/gessec-informes
+  TRAEFIK_IMAGE: ghcr.io/davalonie/gessec-traefik
+
+# DECISIONES DE RELEASE — NO CAMBIAR SIN REVISAR EL DESPLIEGUE REAL:
+# - Backend se compila, prueba y analiza SIEMPRE mediante backend/Dockerfile.
+#   No ejecutar ./mvnw con el Java del runner o del equipo local: el Dockerfile
+#   fija JDK 21 y ya ejecuta `mvnw verify spotbugs:check`.
+# - Web NO se publica como imagen Docker. Se genera como ZIP framework-dependent,
+#   se analiza, se firma y se despliega por FTP en SmarterASP.
+# - Backend, informes y Traefik se publican como imágenes en GHCR para AWS.
+#   Traefik se recompila desde el commit oficial fijado con una versión de Go
+#   corregida, se analiza y se fija por digest en el paquete de servidor.
+# - Nunca escribir credenciales FTP ni la URL del backend en este archivo; deben
+#   proceder de SMARTER_FTP_USERNAME, SMARTER_FTP_PASSWORD y
+#   SMARTER_BACKEND_BASE_URL en GitHub Actions Secrets.
+
+jobs:
+  validate:
+    name: Validar todas las aplicaciones
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener codigo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # No sustituir por setup-java + ./mvnw: esta imagen es el entorno de
+      # compilación reproducible y su etapa build ejecuta tests y SpotBugs.
+      - name: Validar backend dentro de Docker
+        run: |
+          docker build --platform linux/amd64 --target build \
+            --build-arg APP_VERSION=release-validation \
+            -t gessec-backend:release-validation backend
+
+      - name: Configurar .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Validar Desktop, Shared, ApiClient y Web
+        shell: bash
+        run: |
+          dotnet test frontend/centralita.Tests/centralita.Tests.csproj --nologo -v:minimal
+          dotnet test frontend/centralita.Shared.Tests/centralita.Shared.Tests.csproj --nologo -v:minimal
+          dotnet test frontend/centralita.ApiClient.Tests/centralita.ApiClient.Tests.csproj --nologo -v:minimal
+          dotnet test frontend/centralita.Web.Tests/centralita.Web.Tests.csproj --nologo -v:minimal -m:1
+          dotnet build frontend/centralita/centralita.csproj -c Release --no-restore --nologo
+          dotnet build frontend/centralita.Web/centralita.Web.csproj -c Release --no-restore --nologo
+          dotnet list frontend/centralita.Web/centralita.Web.csproj package --vulnerable --include-transitive
+
+      # reports/Dockerfile:validation fija Python 3.12, instala las dependencias
+      # de desarrollo y ejecuta Ruff y Pytest. No depender del Python del runner.
+      - name: Validar Informes con Ruff y Pytest dentro de Docker
+        run: |
+          docker build --platform linux/amd64 --target validation \
+            -t gessec-informes:release-validation reports
+
+      - name: Validar repositorio y Compose
+        shell: bash
+        run: |
+          git diff --check
+          scripts/release/verificar_entradas.sh
+          bash -n scripts/server/actualizar_gessec.sh
+          docker compose -f docker-compose.yml config --no-interpolate >/dev/null
+          BACKEND_IMAGE=ghcr.io/example/backend:test \
+          REPORTS_IMAGE=ghcr.io/example/reports:test \
+          TRAEFIK_IMAGE=traefik:test \
+          SPRING_DATASOURCE_URL=jdbc:postgresql://postgres.example.com:5432/gessec \
+          SPRING_DATASOURCE_USERNAME=gessec \
+          SPRING_DATASOURCE_PASSWORD=test \
+          REPORTS_DB_HOST=postgres.example.com \
+          REPORTS_DB_PORT=5432 \
+          REPORTS_DB_NAME=gessec \
+          REPORTS_DB_USER=gessec_reports \
+          REPORTS_DB_PASSWORD=test \
+          BACKEND_PUBLIC_HOST=api.example.com \
+          MQTT_PUBLIC_HOST=mqtt.example.com \
+          LETSENCRYPT_EMAIL=admin@example.com \
+            docker compose --profile observability -f compose.prod.yml config >/dev/null
+
+      - name: Buscar secretos expuestos
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish:
+    name: Publicar release
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener codigo
+        uses: actions/checkout@v4
+
+      - name: Calcular version
+        id: release
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Configurar .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restaurar aplicaciones .NET
+        shell: bash
+        run: |
+          dotnet restore frontend/centralita/centralita.csproj
+          dotnet restore frontend/centralita.Web/centralita.Web.csproj
+
+      # Este directorio es exactamente lo que después se analiza, empaqueta y
+      # sube a SmarterASP. No construir ni publicar una imagen gessec-web.
+      - name: Publicar Web para analisis y FTP
+        shell: bash
+        env:
+          BACKEND_BASE_URL: ${{ secrets.SMARTER_BACKEND_BASE_URL }}
+          FTP_USERNAME: ${{ secrets.SMARTER_FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.SMARTER_FTP_PASSWORD }}
+        run: |
+          version="${{ steps.release.outputs.version }}"
+          test -n "$FTP_USERNAME" || { echo "Falta SMARTER_FTP_USERNAME" >&2; exit 1; }
+          test -n "$FTP_PASSWORD" || { echo "Falta SMARTER_FTP_PASSWORD" >&2; exit 1; }
+          test -n "$BACKEND_BASE_URL" || { echo "Falta SMARTER_BACKEND_BASE_URL" >&2; exit 1; }
+          case "$BACKEND_BASE_URL" in
+            https://*/api/v1/) ;;
+            *) echo "SMARTER_BACKEND_BASE_URL debe usar HTTPS y terminar en /api/v1/" >&2; exit 1 ;;
+          esac
+          mkdir -p dist-release
+          dotnet publish frontend/centralita.Web/centralita.Web.csproj -c Release \
+            --no-restore -p:Version="$version" \
+            -o "dist-release/centralita_web_${version}_SmarterASP"
+          jq -n --arg backend "$BACKEND_BASE_URL" \
+            '{Backend: {BaseUrl: $backend}}' \
+            > "dist-release/centralita_web_${version}_SmarterASP/appsettings.Production.json"
+      - name: Construir imagenes
+        shell: bash
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg APP_VERSION="${{ steps.release.outputs.version }}" \
+            -t "$BACKEND_IMAGE:${{ steps.release.outputs.version }}" \
+            -t "$BACKEND_IMAGE:sha-${{ steps.release.outputs.short_sha }}" backend
+          docker build --platform linux/amd64 \
+            -t "$REPORTS_IMAGE:${{ steps.release.outputs.version }}" \
+            -t "$REPORTS_IMAGE:sha-${{ steps.release.outputs.short_sha }}" reports
+          docker build --platform linux/amd64 \
+            -t "$TRAEFIK_IMAGE:${{ steps.release.outputs.version }}" \
+            -t "$TRAEFIK_IMAGE:sha-${{ steps.release.outputs.short_sha }}" docker/traefik
+
+      - name: Analizar backend con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.BACKEND_IMAGE }}:${{ steps.release.outputs.version }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          scanners: vuln
+          cache: false
+
+      - name: Analizar informes con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.REPORTS_IMAGE }}:${{ steps.release.outputs.version }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          scanners: vuln
+          cache: false
+
+      - name: Analizar Traefik con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.TRAEFIK_IMAGE }}:${{ steps.release.outputs.version }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          scanners: vuln
+          cache: false
+
+      - name: Analizar Prometheus con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: prom/prometheus:v3.13.1
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+          scanners: vuln
+          cache: false
+
+      - name: Analizar Grafana con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: grafana/grafana:13.1.4
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+          scanners: vuln
+          cache: false
+
+      - name: Analizar dependencias de Web con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: dist-release/centralita_web_${{ steps.release.outputs.version }}_SmarterASP
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          scanners: vuln
+          cache: false
+
+      - name: Iniciar sesion en GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publicar imagenes y obtener digests
+        id: images
+        shell: bash
+        run: |
+          docker push "$BACKEND_IMAGE:${{ steps.release.outputs.version }}"
+          docker push "$BACKEND_IMAGE:sha-${{ steps.release.outputs.short_sha }}"
+          docker push "$REPORTS_IMAGE:${{ steps.release.outputs.version }}"
+          docker push "$REPORTS_IMAGE:sha-${{ steps.release.outputs.short_sha }}"
+          docker push "$TRAEFIK_IMAGE:${{ steps.release.outputs.version }}"
+          docker push "$TRAEFIK_IMAGE:sha-${{ steps.release.outputs.short_sha }}"
+          backend_digest="$(docker image inspect "$BACKEND_IMAGE:${{ steps.release.outputs.version }}" \
+            --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -F "$BACKEND_IMAGE@" | head -n 1)"
+          reports_digest="$(docker image inspect "$REPORTS_IMAGE:${{ steps.release.outputs.version }}" \
+            --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -F "$REPORTS_IMAGE@" | head -n 1)"
+          traefik_digest="$(docker image inspect "$TRAEFIK_IMAGE:${{ steps.release.outputs.version }}" \
+            --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -F "$TRAEFIK_IMAGE@" | head -n 1)"
+          echo "backend=$backend_digest" >> "$GITHUB_OUTPUT"
+          echo "reports=$reports_digest" >> "$GITHUB_OUTPUT"
+          echo "traefik=$traefik_digest" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar Cosign
+        uses: sigstore/cosign-installer@v4.1.2
+
+      - name: Instalar Syft
+        uses: anchore/sbom-action/download-syft@v0
+
+      - name: Generar SBOM
+        shell: bash
+        run: |
+          syft "${{ steps.images.outputs.backend }}" \
+            -o spdx-json="dist-release/backend-${{ steps.release.outputs.version }}.sbom.spdx.json"
+          syft "${{ steps.images.outputs.reports }}" \
+            -o spdx-json="dist-release/informes-${{ steps.release.outputs.version }}.sbom.spdx.json"
+          syft "${{ steps.images.outputs.traefik }}" \
+            -o spdx-json="dist-release/traefik-${{ steps.release.outputs.version }}.sbom.spdx.json"
+          syft "dir:dist-release/centralita_web_${{ steps.release.outputs.version }}_SmarterASP" \
+            -o spdx-json="dist-release/web-${{ steps.release.outputs.version }}.sbom.spdx.json"
+
+      - name: Firmar imagenes y certificar SBOM mediante OIDC
+        shell: bash
+        run: |
+          cosign sign --yes \
+            "${{ steps.images.outputs.backend }}" \
+            "${{ steps.images.outputs.reports }}" \
+            "${{ steps.images.outputs.traefik }}"
+          cosign attest --yes --type spdxjson \
+            --predicate "dist-release/backend-${{ steps.release.outputs.version }}.sbom.spdx.json" \
+            "${{ steps.images.outputs.backend }}"
+          cosign attest --yes --type spdxjson \
+            --predicate "dist-release/informes-${{ steps.release.outputs.version }}.sbom.spdx.json" \
+            "${{ steps.images.outputs.reports }}"
+          cosign attest --yes --type spdxjson \
+            --predicate "dist-release/traefik-${{ steps.release.outputs.version }}.sbom.spdx.json" \
+            "${{ steps.images.outputs.traefik }}"
+
+      - name: Empaquetar aplicaciones y servidor
+        shell: bash
+        run: |
+          version="${{ steps.release.outputs.version }}"
+          dotnet publish frontend/centralita/centralita.csproj -c Release -r linux-x64 \
+            --self-contained true -p:Version="$version" \
+            -o "dist-release/centralita_${version}_Linux_x64"
+          dotnet publish frontend/centralita/centralita.csproj -c Release -r win-x64 \
+            --self-contained true -p:Version="$version" \
+            -o "dist-release/centralita_${version}_Windows_x64"
+          tar -C dist-release -czf "dist-release/centralita_${version}_Linux_x64.tar.gz" \
+            "centralita_${version}_Linux_x64"
+          (cd dist-release && zip -qr "centralita_${version}_Windows_x64.zip" \
+            "centralita_${version}_Windows_x64")
+          (cd "dist-release/centralita_web_${version}_SmarterASP" && \
+            zip -qr "../centralita_web_${version}_SmarterASP.zip" .)
+
+          mkdir -p release-server/docker/config
+          cp compose.prod.yml release-server/docker-compose.yml
+          cp docker/config/rabbitmq.conf docker/config/enabled_plugins \
+            release-server/docker/config/
+          cp -R docker/config/traefik release-server/docker/config/
+          cp -R docker/observability release-server/docker/
+          cp README.md release-server/README.md
+          backend_ref='${{ steps.images.outputs.backend }}'
+          reports_ref='${{ steps.images.outputs.reports }}'
+          traefik_ref='${{ steps.images.outputs.traefik }}'
+          sed \
+            -e "s|^BACKEND_IMAGE=.*|BACKEND_IMAGE=$backend_ref|" \
+            -e "s|^REPORTS_IMAGE=.*|REPORTS_IMAGE=$reports_ref|" \
+            -e "s|^TRAEFIK_IMAGE=.*|TRAEFIK_IMAGE=$traefik_ref|" \
+            .env.example > release-server/.env.example
+          docker compose --profile observability --env-file release-server/.env.example \
+            -f release-server/docker-compose.yml config --quiet
+          (cd release-server && zip -qr "../dist-release/GESSEC_Servidor_${version}.zip" \
+            docker-compose.yml .env.example docker README.md)
+
+          printf '%s\n' '${{ steps.images.outputs.backend }}' > dist-release/backend-digest.txt
+          printf '%s\n' '${{ steps.images.outputs.reports }}' > dist-release/informes-digest.txt
+          printf '%s\n' '${{ steps.images.outputs.traefik }}' > dist-release/traefik-digest.txt
+          jq -n \
+            --arg backend '${{ steps.images.outputs.backend }}' \
+            --arg reports '${{ steps.images.outputs.reports }}' \
+            --arg traefik '${{ steps.images.outputs.traefik }}' \
+            '{backend: $backend, reports: $reports, traefik: $traefik}' \
+            > "dist-release/images-${version}.json"
+          rm -rf "dist-release/centralita_${version}_Linux_x64" \
+            "dist-release/centralita_${version}_Windows_x64" \
+            "dist-release/centralita_web_${version}_SmarterASP"
+
+      - name: Generar y firmar manifest de paquetes
+        shell: bash
+        run: |
+          version="${{ steps.release.outputs.version }}"
+          linux="centralita_${version}_Linux_x64.tar.gz"
+          windows="centralita_${version}_Windows_x64.zip"
+          web="centralita_web_${version}_SmarterASP.zip"
+          server="GESSEC_Servidor_${version}.zip"
+          linux_sha="$(sha256sum "dist-release/$linux" | awk '{print $1}')"
+          windows_sha="$(sha256sum "dist-release/$windows" | awk '{print $1}')"
+          web_sha="$(sha256sum "dist-release/$web" | awk '{print $1}')"
+          server_sha="$(sha256sum "dist-release/$server" | awk '{print $1}')"
+          manifest="dist-release/release-manifest-${version}.json"
+          jq -n \
+            --arg version "$version" \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg commit "$GITHUB_SHA" \
+            --arg linux "$linux" --arg linux_sha "$linux_sha" \
+            --arg windows "$windows" --arg windows_sha "$windows_sha" \
+            --arg web "$web" --arg web_sha "$web_sha" \
+            --arg server "$server" --arg server_sha "$server_sha" \
+            --arg backend '${{ steps.images.outputs.backend }}' \
+            --arg reports '${{ steps.images.outputs.reports }}' \
+            --arg traefik '${{ steps.images.outputs.traefik }}' \
+            '{schemaVersion: 1, version: $version, repository: $repository,
+              commit: $commit,
+              artifacts: {
+                ($linux): {sha256: $linux_sha, platform: "linux-x64", kind: "desktop"},
+                ($windows): {sha256: $windows_sha, platform: "windows-x64", kind: "desktop"},
+                ($web): {sha256: $web_sha, platform: "smarterasp", kind: "web"},
+                ($server): {sha256: $server_sha, platform: "linux-x64", kind: "server"}
+              },
+              images: {backend: $backend, reports: $reports, traefik: $traefik}}' \
+            > "$manifest"
+          cosign sign-blob --yes \
+            --bundle "dist-release/release-manifest-${version}.sigstore.json" \
+            "$manifest"
+          (
+            cd dist-release
+            for path in ./*; do
+              file="${path#./}"
+              [[ "$file" == "SHA256SUMS" ]] || sha256sum -- "$file"
+            done
+          ) > dist-release/SHA256SUMS
+
+      - name: Crear GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist-release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist-release/* --verify-tag --generate-notes
+          fi
+          gh release edit "$GITHUB_REF_NAME" --draft=false
+
+      - name: Preparar despliegue Web
+        shell: bash
+        run: |
+          mkdir -p deploy-web
+          unzip -q \
+            "dist-release/centralita_web_${{ steps.release.outputs.version }}_SmarterASP.zip" \
+            -d deploy-web
+          test -f deploy-web/web.config
+          test -f deploy-web/centralita.Web.dll
+          test -f deploy-web/appsettings.Production.json
+
+      # FTP no puede reemplazar DLL cargadas por IIS. app_offline.htm detiene de
+      # forma controlada la aplicación y libera los archivos antes de sincronizar.
+      - name: Preparar parada temporal de Web
+        shell: bash
+        run: |
+          mkdir -p deploy-offline
+          printf '%s\n' '<!doctype html><html lang="es"><meta charset="utf-8"><title>Mantenimiento</title><body><h1>Actualizando Centralita</h1><p>Volveremos en unos instantes.</p></body></html>' \
+            > deploy-offline/app_offline.htm
+
+      - name: Detener Web durante el despliegue
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: win6044.site4now.net
+          port: 21
+          protocol: ftp
+          username: ${{ secrets.SMARTER_FTP_USERNAME }}
+          password: ${{ secrets.SMARTER_FTP_PASSWORD }}
+          local-dir: ./deploy-offline/
+          server-dir: ./
+          state-name: .ftp-offline-state.json
+          log-level: minimal
+          timeout: 120000
+
+      - name: Esperar a que IIS libere los ensamblados
+        run: sleep 8
+
+      # Debe ser el último cambio externo: solo se despliega si validación,
+      # imágenes AWS, SBOM, firmas y GitHub Release han terminado correctamente.
+      - name: Publicar Web en SmarterASP por FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: win6044.site4now.net
+          port: 21
+          protocol: ftp
+          username: ${{ secrets.SMARTER_FTP_USERNAME }}
+          password: ${{ secrets.SMARTER_FTP_PASSWORD }}
+          local-dir: ./deploy-web/
+          # El usuario FTP ya está confinado a la raíz del sitio /gessec.
+          # Usar /gessec/ aquí crearía incorrectamente /gessec/gessec.
+          server-dir: ./
+          log-level: minimal
+          timeout: 120000
+          exclude: |
+            **/.git*
+            **/.git*/**
+
+      # Se ejecuta incluso si la sincronización falla para no dejar el sitio
+      # permanentemente detenido por app_offline.htm.
+      - name: Preparar reactivacion de Web
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p deploy-offline
+          rm -f deploy-offline/app_offline.htm
+
+      - name: Reactivar Web
+        if: always()
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: win6044.site4now.net
+          port: 21
+          protocol: ftp
+          username: ${{ secrets.SMARTER_FTP_USERNAME }}
+          password: ${{ secrets.SMARTER_FTP_PASSWORD }}
+          local-dir: ./deploy-offline/
+          server-dir: ./
+          state-name: .ftp-offline-state.json
+          log-level: minimal
+          timeout: 120000

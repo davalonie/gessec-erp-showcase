@@ -1,0 +1,49 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="centralita.Shell.Views.ConfiguracionInicialWindow"
+        Title="GesSec · Configuración inicial"
+        Width="500" Height="420"
+        WindowStartupLocation="CenterScreen"
+        CanResize="False">
+
+    <Border Background="{DynamicResource AppBackgroundBrush}" Padding="24">
+        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="28"
+                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #22000000">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <Image Source="{StaticResource GessecLogo}" Width="32" Height="32"
+                           VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="TituloConfiguracionTexto" Text="Configuración inicial" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="Indica cómo conectar la centralita con el servidor de GesSec. Podrás cambiarlo luego en Configuración."
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,22"/>
+
+                <TextBlock Text="API REST" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
+                <TextBox x:Name="ApiUrlBox" Height="38" Margin="0,4,0,4" VerticalContentAlignment="Center"
+                         PlaceholderText="http://192.168.1.50:8080/api/v1/"/>
+                <TextBlock Text="Ej.: http://IP_DEL_SERVIDOR:8080/api/v1/" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,0,0,16"/>
+
+                <TextBlock Text="WebSocket (avisos en tiempo real)" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
+                <TextBox x:Name="WsUrlBox" Height="38" Margin="0,4,0,4" VerticalContentAlignment="Center"
+                         PlaceholderText="ws://192.168.1.50:8080/ws/websocket"/>
+                <TextBlock Text="Ej.: ws://IP_DEL_SERVIDOR:8080/ws/websocket" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,0,0,8"/>
+
+                <Border x:Name="MensajeError" Background="{DynamicResource SurfaceBrush}" BorderBrush="#B91C1C" BorderThickness="1" CornerRadius="10"
+                        Padding="12,8" Margin="0,8,0,0" IsVisible="False">
+                    <TextBlock x:Name="MensajeErrorTexto" Foreground="#B91C1C" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                </Border>
+
+                <Button x:Name="ContinuarBtn" Content="Guardar y continuar"
+                        Click="Continuar"
+                        HorizontalAlignment="Right" Margin="0,20,0,0"
+                        Height="38" Padding="18,0"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        Background="#2563EB" Foreground="White" FontWeight="SemiBold"
+                        BorderBrush="#2563EB" BorderThickness="1" CornerRadius="10" Cursor="Hand"/>
+            </StackPanel>
+        </Border>
+    </Border>
+
+</Window>

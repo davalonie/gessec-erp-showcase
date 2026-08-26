@@ -1,0 +1,13 @@
+title = "GesSec secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Binary and generated artifacts are excluded from scanning"
+paths = [
+  '''(^|/)bin/''',
+  '''(^|/)obj/''',
+  '''(^|/)docker/data/''',
+  '''(^|/)reports/informes_generados/'''
+]

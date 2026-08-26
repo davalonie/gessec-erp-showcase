@@ -1,0 +1,223 @@
+services:
+  db:
+    image: postgres:16@sha256:33f923b05f64ca54ac4401c01126a6b92afe839a0aa0a52bc5aeb5cc958e5f20
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REPORTS_DB_PASSWORD: ${REPORTS_DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./docker/data/postgres:/var/lib/postgresql/data
+      - ./docker/config/20-create-reports-role.sh:/docker-entrypoint-initdb.d/20-create-reports-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+
+  rabbitmq:
+    image: rabbitmq:3-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+      - "1883:1883"
+    volumes:
+      - ./docker/data/rabbitmq:/var/lib/rabbitmq
+      - ./docker/config/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf
+      - ./docker/config/enabled_plugins:/etc/rabbitmq/enabled_plugins
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      informes:
+        condition: service_healthy
+    environment:
+      # El proceso y JDBC trabajan en UTC. Las reglas civiles usan
+      # Europe/Madrid explícitamente en el código; así los TIME se conservan
+      # literalmente y los instantes no dependen de la zona del contenedor.
+      TZ: UTC
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
+      SPRING_RABBITMQ_HOST: ${SPRING_RABBITMQ_HOST}
+      SPRING_RABBITMQ_PORT: ${SPRING_RABBITMQ_PORT}
+      SPRING_RABBITMQ_USERNAME: ${SPRING_RABBITMQ_USERNAME}
+      SPRING_RABBITMQ_PASSWORD: ${SPRING_RABBITMQ_PASSWORD}
+      SPRING_JWT_SECRET: ${JWT_SECRET}
+      SPRING_JWT_EXPIRATION: ${JWT_EXPIRATION}
+      SPRING_JWT_ISSUER: ${JWT_ISSUER}
+      SPRING_JWT_AUDIENCE: ${JWT_AUDIENCE}
+      SPRING_ADMIN_USER: ${ADMIN_ACC_USUARIO}
+      SPRING_ADMIN_PASSWORD: ${ADMIN_ACC_PASSWORD}
+      DEMO_ACC_ENABLED: ${DEMO_ACC_ENABLED:-false}
+      DEMO_ACC_USUARIO: ${DEMO_ACC_USUARIO:-demo}
+      DEMO_ACC_PASSWORD: ${DEMO_ACC_PASSWORD:-}
+      REPORTS_SERVICE_URL: ${REPORTS_SERVICE_URL}
+      REPORTS_INTERNAL_TOKEN: ${REPORTS_INTERNAL_TOKEN}
+      REPORTS_MAX_RESPONSE_BYTES: ${REPORTS_MAX_RESPONSE_BYTES}
+      REPORTS_CIRCUIT_FAILURE_THRESHOLD: ${REPORTS_CIRCUIT_FAILURE_THRESHOLD}
+      REPORTS_CIRCUIT_OPEN_DURATION: ${REPORTS_CIRCUIT_OPEN_DURATION}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED}
+      WEBSOCKET_ALLOWED_ORIGINS: ${WEBSOCKET_ALLOWED_ORIGINS}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED}
+      RATE_LIMIT_TRUST_FORWARDED_FOR: ${RATE_LIMIT_TRUST_FORWARDED_FOR}
+      RATE_LIMIT_MAX_TRACKED_IPS: ${RATE_LIMIT_MAX_TRACKED_IPS}
+      RATE_LIMIT_CLIENT_EXPIRATION: ${RATE_LIMIT_CLIENT_EXPIRATION}
+      RATE_LIMIT_GLOBAL_CAPACITY: ${RATE_LIMIT_GLOBAL_CAPACITY}
+      RATE_LIMIT_GLOBAL_REFILL_TOKENS: ${RATE_LIMIT_GLOBAL_REFILL_TOKENS}
+      RATE_LIMIT_GLOBAL_REFILL_PERIOD: ${RATE_LIMIT_GLOBAL_REFILL_PERIOD}
+      RATE_LIMIT_LOGIN_CAPACITY: ${RATE_LIMIT_LOGIN_CAPACITY}
+      RATE_LIMIT_LOGIN_REFILL_TOKENS: ${RATE_LIMIT_LOGIN_REFILL_TOKENS}
+      RATE_LIMIT_LOGIN_REFILL_PERIOD: ${RATE_LIMIT_LOGIN_REFILL_PERIOD}
+      METRICS_TOKEN: ${METRICS_TOKEN}
+      TRACING_SAMPLE_RATE: ${TRACING_SAMPLE_RATE:-0.0}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318/v1/traces}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: centralita.Web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Backend__BaseUrl: http://backend:8080/api/v1/
+      Localization__Culture: es-ES
+      Localization__TimeZone: Europe/Madrid
+      Session__IdleMinutes: ${WEB_IDLE_MINUTES:-15}
+      Metrics__Token: ${METRICS_TOKEN}
+    ports:
+      - "8081:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+
+  informes:
+    build:
+      context: ./reports
+      dockerfile: Dockerfile
+    restart: unless-stopped
+
+    environment:
+      DB_HOST: ${REPORTS_DB_HOST}
+      DB_PORT: ${REPORTS_DB_PORT}
+      DB_NAME: ${REPORTS_DB_NAME}
+      DB_USER: ${REPORTS_DB_USER}
+      DB_PASSWORD: ${REPORTS_DB_PASSWORD}
+
+      REPORT_OUTPUT_DIR: ${REPORTS_OUTPUT_DIR}
+      REPORT_TIMEZONE: ${REPORTS_TIMEZONE}
+
+      AUTO_WEEKLY: ${REPORTS_AUTO_WEEKLY}
+      WEEKLY_DAY: ${REPORTS_WEEKLY_DAY}
+      WEEKLY_HOUR: ${REPORTS_WEEKLY_HOUR}
+      REPORTS_INTERNAL_TOKEN: ${REPORTS_INTERNAL_TOKEN}
+      REPORTS_MAX_DAYS: ${REPORTS_MAX_DAYS:-366}
+      REPORTS_RETENTION_DAYS: ${REPORTS_RETENTION_DAYS:-365}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${REPORTS_OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+      TZ: ${REPORTS_TIMEZONE}
+
+    volumes:
+      - ./reports/informes_generados:/app/output
+
+    expose:
+      - "8090"
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health/live', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.13.1@sha256:3c42b892cf723fa54d2f262c37a0e1f80aa8c8ddb1da7b9b0df9455a35a7f893
+    profiles: ["observability"]
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    configs:
+      - source: prometheus-config
+        target: /etc/prometheus/prometheus.yml
+    volumes:
+      - prometheus-data:/prometheus
+      - ./docker/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:13.1.4@sha256:9be3a3ccdb06bcbb127f888b0c4c1d151837443e478887897a63a27d7b348043
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+    volumes:
+      - ./docker/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["3000:3000"]
+
+volumes:
+  prometheus-data:
+  grafana-data:
+
+configs:
+  prometheus-config:
+    content: |
+      global:
+        scrape_interval: 15s
+      rule_files:
+        - /etc/prometheus/alerts.yml
+      scrape_configs:
+        - job_name: gessec-backend
+          metrics_path: /actuator/prometheus
+          authorization:
+            type: Bearer
+            credentials: ${METRICS_TOKEN}
+          static_configs: [{targets: ["backend:8080"]}]
+        - job_name: gessec-reports
+          metrics_path: /metrics
+          static_configs: [{targets: ["informes:8090"]}]
+        - job_name: gessec-web
+          metrics_path: /metrics
+          authorization:
+            type: Bearer
+            credentials: ${METRICS_TOKEN}
+          static_configs: [{targets: ["web:8080"]}]

@@ -1,0 +1,23 @@
+<nav class="pagination" aria-label="Paginación">
+    <button type="button" disabled="@(CurrentPage == 0)" @onclick="() => MoveAsync(0)">Primera</button>
+    <button type="button" disabled="@(CurrentPage == 0)" @onclick="() => MoveAsync(Math.Max(0, CurrentPage - 10))">−10</button>
+    <button type="button" disabled="@(CurrentPage == 0)" @onclick="() => MoveAsync(CurrentPage - 1)">Anterior</button>
+    <span>Página @(CurrentPage + 1) de @PageCount</span>
+    <button type="button" disabled="@(CurrentPage + 1 >= PageCount)" @onclick="() => MoveAsync(CurrentPage + 1)">Siguiente</button>
+    <button type="button" disabled="@(CurrentPage + 1 >= PageCount)" @onclick="() => MoveAsync(Math.Min(PageCount - 1, CurrentPage + 10))">+10</button>
+    <button type="button" disabled="@(CurrentPage + 1 >= PageCount)" @onclick="() => MoveAsync(PageCount - 1)">Última</button>
+</nav>
+
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Parameter] public int CurrentPage { get; set; }
+    [Parameter] public int TotalPages { get; set; }
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+    private int PageCount => Math.Max(1, TotalPages);
+    private async Task MoveAsync(int page)
+    {
+        double scrollY = await JS.InvokeAsync<double>("gessecUi.getScrollY");
+        await PageChanged.InvokeAsync(Math.Clamp(page, 0, PageCount - 1));
+        await JS.InvokeVoidAsync("gessecUi.restoreScrollY", scrollY);
+    }
+}

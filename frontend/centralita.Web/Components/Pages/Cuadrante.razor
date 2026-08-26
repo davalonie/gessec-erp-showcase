@@ -1,0 +1,129 @@
+@page "/cuadrante"
+@attribute [Authorize(Policy = "Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.PatrullasApiClient Api
+@inject TimeProvider Time
+@inject TimeZoneInfo Zone
+
+<PageTitle>Cuadrante</PageTitle><h1>Cuadrante</h1>
+<label>Fecha <DatePicker @bind-Value="date" /></label><button @onclick="LoadAsync">Consultar</button><button class="button-secondary" disabled="@(!CanRepeatWeek)" title="@RepeatWeekTitle" @onclick="OpenRepeatPreviewAsync">Repetir semana anterior</button>
+@if(!CanRepeatWeek){<p class="muted">Para repetir un cuadrante, selecciona una fecha de una semana que todavía no haya comenzado.</p>}
+@if(feedback is not null){<p class="operation-feedback" role="status">@feedback</p>}
+@if(error is not null){<p role="alert">@error</p>}
+@if(schedule.Urbanizaciones.Count==0){<EmptyState Title="No hay planificación para esta fecha" Description="Selecciona otra fecha o crea patrullas y turnos para completar el cuadrante." />}else{<div class="schedule-grid">@foreach(var urbanization in schedule.Urbanizaciones)
+{
+    <section class="schedule-card"><h2>@urbanization.Nombre</h2><div class="schedule-items">
+    @foreach(var shift in ShiftBlocks)
+    {
+        var patrols = schedule.Patrullas.Where(p => p.Urbanizacion?.Id == urbanization.Id && NormalizeShift(p.Turno?.TipoDeTurno) == shift.Code).ToList();
+        <article class="schedule-item"><strong>@shift.Label</strong><div class="schedule-slot-content">
+        @if(patrols.Count==0){<span class="muted">Sin patrulla asignada</span>}
+        else{@foreach(var patrol in patrols){<div class="schedule-patrol"><span>@patrol.Turno?.HoraInicio–@patrol.Turno?.HoraFin</span><span>Patrulla #@patrol.Id · @patrol.Vehiculo?.Matricula</span></div>}}
+        </div>
+        </article>
+    }
+    </div></section>
+}</div>}
+@if(showRepeatPreview){<DialogModal Title="Repetir cuadrante de la semana anterior" OnClose="CloseRepeatPreview">
+    <p>Semana de destino: <strong>@TargetWeekStart.ToString("dd/MM/yyyy")–@TargetWeekStart.AddDays(6).ToString("dd/MM/yyyy")</strong></p>
+    <p class="muted">Esta es solo una previsualización. No se guardará nada hasta confirmar.</p>
+    @if(previewLoading){<p>Cargando y comprobando disponibilidad…</p>}
+    else if(previewRows.Count==0){<EmptyState Title="La semana anterior no contiene patrullas" />}
+    else{<div class="repeat-preview-list">@foreach(var row in previewRows){<article class="repeat-preview-item @(row.HasConflict?"has-conflict":"")">
+        <header><strong>@row.TargetDate.ToString("dd/MM/yyyy") · @StatusBadge.Humanize(row.Source.Turno?.TipoDeTurno)</strong><span>@row.Source.Urbanizacion?.Nombre</span></header>
+        <div class="form-grid"><label>Vehículo <select @bind="row.VehicleId"><option value="0">@(row.OriginalVehicleUnavailable ? $"No disponible: {row.OriginalVehicleLabel} · selecciona sustituto" : "Selecciona sustituto")</option>@foreach(var vehicle in AvailableVehicles(row)){<option value="@vehicle.Id">@vehicle.Matricula · @vehicle.Marca @vehicle.Modelo</option>}</select></label>
+        <label>Vigilante jefe <select @bind="row.ChiefId"><option value="0">Selecciona sustituto</option>@foreach(var guard in AvailableGuards(row)){<option value="@guard.Id">@guard.Nombre @guard.Apellidos</option>}</select></label></div>
+        @for(int index=0;index<row.AdditionalGuardIds.Count;index++){int slot=index;<label>Vigilante adicional @(slot+1) <select value="@row.AdditionalGuardIds[slot]" @onchange="e=>SetAdditionalGuard(row,slot,e.Value)"><option value="0">Selecciona sustituto</option>@foreach(var guard in AvailableGuards(row)){<option value="@guard.Id">@guard.Nombre @guard.Apellidos</option>}</select></label>}
+        @if(row.OriginalVehicleUnavailable && row.VehicleId <= 0){<p class="field-error" role="alert">El vehículo original @row.OriginalVehicleLabel está dado de baja, no existe o no está disponible. Selecciona otro vehículo.</p>}
+        @if(row.HasConflict){<p class="field-error" role="alert">Hay recursos no disponibles. Selecciona sustitutos antes de confirmar.</p>}
+    </article>}</div>}
+    @if(repeatError is not null){<p class="field-error" role="alert">@repeatError</p>}
+    <div class="modal-actions"><button disabled="@(previewLoading||repeatSaving||previewRows.Count==0||previewRows.Any(x=>x.HasConflict))" @onclick="ConfirmRepeatAsync">@(repeatSaving?"Creando cuadrante…":"Confirmar y crear")</button><button class="button-secondary" disabled="@repeatSaving" @onclick="CloseRepeatPreview">Cancelar</button></div>
+</DialogModal>}
+@code {
+    private static readonly (string Code,string Label)[] ShiftBlocks=[("MADRUGADA","Madrugada"),("MANANA","Mañana"),("TARDE","Tarde"),("NOCHE","Noche")];
+    private static string NormalizeShift(string? value)=>string.Equals(value,"MAÑANA",StringComparison.OrdinalIgnoreCase)?"MANANA":(value??string.Empty).Trim().ToUpperInvariant();
+    private readonly CancellationTokenSource lifetime=new(); private Centralita.Shared.Patrullas.CuadranteResponse schedule=new(); private string date=string.Empty; private string? error,repeatError,feedback;private bool showRepeatPreview,previewLoading,repeatSaving;private List<RepeatPreviewRow> previewRows=[];private List<Centralita.Shared.Vehiculos.VehiculoDto> previewVehicles=[];private List<Centralita.Shared.Empleados.EmpleadoDto> previewGuards=[];
+    private DateOnly SelectedDate=>DateOnly.TryParse(date,out var parsed)?parsed:DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Time.GetUtcNow(),Zone).DateTime);
+    private DateOnly TargetWeekStart=>SelectedDate.AddDays(-(((int)SelectedDate.DayOfWeek+6)%7));
+    private DateOnly TodayInMadrid=>DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Time.GetUtcNow(),Zone).DateTime);
+    private bool CanRepeatWeek=>TargetWeekStart>TodayInMadrid;
+    private string RepeatWeekTitle=>CanRepeatWeek?"Previsualizar la semana anterior en la semana seleccionada":"La semana de destino ya ha comenzado";
+    protected override async Task OnInitializedAsync(){date=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Time.GetUtcNow(),Zone).DateTime).ToString("yyyy-MM-dd");await LoadAsync();}
+    private async Task LoadAsync(){error=null;try{schedule=await Api.GetScheduleAsync(date,lifetime.Token)??new();}catch(Centralita.ApiClient.ApiException ex){error=ex.Message;}catch(OperationCanceledException)when(lifetime.IsCancellationRequested){}}
+    private async Task OpenRepeatPreviewAsync()
+    {
+        if(!CanRepeatWeek){error="La semana de destino ya ha comenzado. Selecciona una fecha de una semana futura.";return;}
+        showRepeatPreview=true;previewLoading=true;repeatError=null;feedback=null;previewRows=[];
+        try
+        {
+            DateOnly sourceStart=TargetWeekStart.AddDays(-7);
+            Centralita.Shared.Patrullas.CuadranteResponse week=
+                await Api.GetWeekScheduleAsync(sourceStart.ToString("yyyy-MM-dd"),lifetime.Token)??new();
+            if(week.Patrullas.Count==0)return;
+
+            Task<List<Centralita.Shared.Vehiculos.VehiculoDto>> vehicleTask=Api.GetVehiclesAsync(lifetime.Token);
+            Task<List<Centralita.Shared.Empleados.EmpleadoDto>> guardTask=Api.GetEmployeesAsync(lifetime.Token);
+            await Task.WhenAll(vehicleTask,guardTask);
+            previewVehicles=vehicleTask.Result;
+            previewGuards=guardTask.Result.Where(x=>string.Equals(x.TipoEmpleado,"VIGILANTE",StringComparison.OrdinalIgnoreCase)).ToList();
+
+            var slots=week.Patrullas
+                .Where(x=>x.Turno?.FechaInicio is not null&&x.Turno.HoraInicio is not null&&x.Turno.HoraFin is not null)
+                .Select(x=>new{Target=DateOnly.Parse(x.Turno!.FechaInicio!).AddDays(7),Start=x.Turno.HoraInicio!,End=x.Turno.HoraFin!})
+                .Distinct()
+                .Select((x,index)=>new Centralita.Shared.Patrullas.PatrullaDisponibilidadSolicitudDto
+                {Indice=index,Fecha=x.Target.ToString("yyyy-MM-dd"),HoraInicio=x.Start,HoraFin=x.End})
+                .ToList();
+            List<Centralita.Shared.Patrullas.PatrullaDisponibilidadResultadoDto> batch=slots.Count==0
+                ? []
+                : await Api.GetAvailabilityBatchAsync(slots,lifetime.Token);
+            Dictionary<int,Centralita.Shared.Patrullas.PatrullaDisponibilidadResultadoDto> resultsByIndex=
+                batch.ToDictionary(x=>x.Indice);
+            Dictionary<string,Centralita.Shared.Patrullas.PatrullaDisponibilidadDto> availabilityBySlot=
+                slots.ToDictionary(
+                    slot=>$"{slot.Fecha}|{slot.HoraInicio}|{slot.HoraFin}",
+                    slot=>(Centralita.Shared.Patrullas.PatrullaDisponibilidadDto)resultsByIndex[slot.Indice]);
+
+            foreach(var patrol in week.Patrullas)
+            {
+                if(patrol.Turno?.FechaInicio is null||patrol.Turno.HoraInicio is null||patrol.Turno.HoraFin is null)continue;
+                DateOnly target=DateOnly.Parse(patrol.Turno.FechaInicio).AddDays(7);
+                string key=$"{target:yyyy-MM-dd}|{patrol.Turno.HoraInicio}|{patrol.Turno.HoraFin}";
+                previewRows.Add(new(patrol,target,availabilityBySlot.GetValueOrDefault(key)??new(),
+                    previewVehicles.Select(x=>x.Id).ToHashSet(),previewGuards.Select(x=>x.Id).ToHashSet()));
+            }
+        }
+        catch(Centralita.ApiClient.ApiException ex){repeatError=ex.Message;}
+        catch(Exception){repeatError="No se pudo preparar la previsualización del cuadrante.";}
+        finally{previewLoading=false;}
+    }
+    private IEnumerable<Centralita.Shared.Vehiculos.VehiculoDto> AvailableVehicles(RepeatPreviewRow row)=>previewVehicles.Where(x=>!row.Availability.VehiculoIdsOcupados.Contains(x.Id));
+    private IEnumerable<Centralita.Shared.Empleados.EmpleadoDto> AvailableGuards(RepeatPreviewRow row)=>previewGuards.Where(x=>!row.Availability.EmpleadoIdsOcupados.Contains(x.Id));
+    private static void SetAdditionalGuard(RepeatPreviewRow row,int index,object? value){if(long.TryParse(value?.ToString(),out long id))row.AdditionalGuardIds[index]=id;}
+    private async Task ConfirmRepeatAsync(){if(repeatSaving||previewRows.Count==0||previewRows.Any(x=>x.HasConflict))return;if(!CanRepeatWeek){repeatError="La semana de destino ya ha comenzado. Cierra la previsualización y selecciona una semana futura.";return;}repeatSaving=true;repeatError=null;try{List<Centralita.Shared.Patrullas.PatrullaWithShiftCreateRequest> requests=previewRows.Select(row=>new Centralita.Shared.Patrullas.PatrullaWithShiftCreateRequest{FechaInicio=row.TargetDate.ToString("yyyy-MM-dd"),TipoDeTurno=row.Source.Turno?.TipoDeTurno??"MANANA",VehiculoId=row.VehicleId,UrbanizacionId=row.Source.Urbanizacion!.Id,VigilanteJefeId=row.ChiefId,VigilanteIds=row.AdditionalGuardIds.ToList(),Latitud=row.Source.Latitud,Longitud=row.Source.Longitud}).ToList();List<Centralita.Shared.Patrullas.PatrullaDto> created=await Api.RepeatWeekAsync(requests,$"web-repeat-week-{Guid.NewGuid():N}",lifetime.Token);showRepeatPreview=false;feedback=$"Cuadrante repetido correctamente: {created.Count} patrullas creadas.";await LoadAsync();}catch(Centralita.ApiClient.ApiException ex){repeatError=ex.Message;}finally{repeatSaving=false;}}
+    private void CloseRepeatPreview(){if(!repeatSaving)showRepeatPreview=false;}
+    private sealed class RepeatPreviewRow
+    {
+        public RepeatPreviewRow(Centralita.Shared.Patrullas.PatrullaDto source,DateOnly targetDate,
+            Centralita.Shared.Patrullas.PatrullaDisponibilidadDto availability,HashSet<long> validVehicleIds,
+            HashSet<long> validGuardIds)
+        {
+            Source=source;TargetDate=targetDate;Availability=availability;
+            OriginalVehicleUnavailable=source.Vehiculo is null||!validVehicleIds.Contains(source.Vehiculo.Id)||availability.VehiculoIdsOcupados.Contains(source.Vehiculo.Id);
+            VehicleId=!OriginalVehicleUnavailable?source.Vehiculo!.Id:0;
+            ChiefId=source.VigilanteJefe is not null&&validGuardIds.Contains(source.VigilanteJefe.Id)&&!availability.EmpleadoIdsOcupados.Contains(source.VigilanteJefe.Id)?source.VigilanteJefe.Id:0;
+            AdditionalGuardIds=(source.Vigilantes??[]).Select(x=>validGuardIds.Contains(x.Id)&&!availability.EmpleadoIdsOcupados.Contains(x.Id)?x.Id:0).ToList();
+        }
+        public Centralita.Shared.Patrullas.PatrullaDto Source{get;}
+        public DateOnly TargetDate{get;}
+        public Centralita.Shared.Patrullas.PatrullaDisponibilidadDto Availability{get;}
+        public bool OriginalVehicleUnavailable{get;}
+        public string OriginalVehicleLabel=>Source.Vehiculo is null?"desconocido":$"{Source.Vehiculo.Matricula} · {Source.Vehiculo.Marca} {Source.Vehiculo.Modelo}";
+        public long VehicleId{get;set;}
+        public long ChiefId{get;set;}
+        public List<long> AdditionalGuardIds{get;}
+        public bool HasConflict=>VehicleId<=0||ChiefId<=0||AdditionalGuardIds.Any(x=>x<=0)||AdditionalGuardIds.Append(ChiefId).Where(x=>x>0).Distinct().Count()!=AdditionalGuardIds.Count+1;
+    }
+    public ValueTask DisposeAsync(){lifetime.Cancel();lifetime.Dispose();return ValueTask.CompletedTask;}
+}

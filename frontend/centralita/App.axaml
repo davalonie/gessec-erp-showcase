@@ -1,0 +1,106 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:services="using:centralita.Core.Services"
+             x:Class="centralita.App"
+             RequestedThemeVariant="Light">
+
+    <Application.Resources>
+        <services:FechaTextoConverter x:Key="FechaTextoConverter"/>
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F7FB"/>
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="SurfaceSecondaryBrush" Color="#F9FAFB"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1F2937"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#6B7280"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#9CA3AF"/>
+        <SolidColorBrush x:Key="AppBorderBrush" Color="#E5E7EB"/>
+        <SolidColorBrush x:Key="SelectionBackgroundBrush" Color="#DBEAFE"/>
+        <SolidColorBrush x:Key="SelectionBorderBrush" Color="#2563EB"/>
+        <SolidColorBrush x:Key="SelectionForegroundBrush" Color="#1F2937"/>
+        <SolidColorBrush x:Key="SecondaryButtonBackgroundBrush" Color="#EEF2FF"/>
+        <SolidColorBrush x:Key="SecondaryButtonForegroundBrush" Color="#1E3A8A"/>
+        <SolidColorBrush x:Key="SecondaryButtonBorderBrush" Color="#C7D2FE"/>
+        <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FFFBEB"/>
+        <SolidColorBrush x:Key="WarningBorderBrush" Color="#FDE68A"/>
+        <SolidColorBrush x:Key="WarningTextBrush" Color="#92400E"/>
+        <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#FEF2F2"/>
+        <SolidColorBrush x:Key="DangerBorderBrush" Color="#FECACA"/>
+        <SolidColorBrush x:Key="DangerTextBrush" Color="#B91C1C"/>
+        <SolidColorBrush x:Key="DetailHeaderSurfaceBrush" Color="#EFF6FF"/>
+        <SolidColorBrush x:Key="DetailHeaderBorderBrush" Color="#BFDBFE"/>
+        <SolidColorBrush x:Key="DetailHeaderTitleBrush" Color="#1D4ED8"/>
+        <SolidColorBrush x:Key="DetailHeaderSubtitleBrush" Color="#2563EB"/>
+        <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#ECFDF5"/>
+        <SolidColorBrush x:Key="SuccessBorderBrush" Color="#A7F3D0"/>
+        <SolidColorBrush x:Key="SuccessTextBrush" Color="#047857"/>
+        <x:String x:Key="Loc_SecurityCentre">Central de seguridad</x:String>
+        <x:String x:Key="Loc_Logout">Salir</x:String>
+        <x:String x:Key="Loc_Retry">Reintentar</x:String>
+        <x:String x:Key="Loc_Operations">Centro operativo</x:String>
+        <x:String x:Key="Loc_Calls">Llamadas</x:String>
+        <x:String x:Key="Loc_Incidents">Incidencias</x:String>
+        <x:String x:Key="Loc_Alarms">Alarmas</x:String>
+        <x:String x:Key="Loc_Activations">Activaciones</x:String>
+        <x:String x:Key="Loc_Patrols">Patrullas</x:String>
+        <x:String x:Key="Loc_Schedule">Cuadrante</x:String>
+        <x:String x:Key="Loc_Vehicles">Vehículos</x:String>
+        <x:String x:Key="Loc_Developments">Urbanizaciones</x:String>
+        <x:String x:Key="Loc_Employees">Empleados</x:String>
+        <x:String x:Key="Loc_Residents">Residentes</x:String>
+        <x:String x:Key="Loc_Reports">Informes</x:String>
+        <x:String x:Key="Loc_Settings">Configuración</x:String>
+        <x:String x:Key="Loc_Refresh">Refrescar</x:String>
+        <x:String x:Key="Loc_Save">Guardar cambios</x:String>
+        <x:String x:Key="Loc_Reset">Restablecer</x:String>
+        <DrawingImage x:Key="GessecLogo">
+            <DrawingGroup>
+                <!-- Shield -->
+                <GeometryDrawing Brush="#2563EB">
+                    <GeometryDrawing.Geometry>
+                        <PathGeometry Figures="M24,4 L6,12 L6,24 C6,34 14,42 24,46 C34,42 42,34 42,24 L42,12 Z"/>
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#1D4ED8" Thickness="1.5"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <!-- Inner highlight -->
+                <GeometryDrawing Brush="#60FFFFFF">
+                    <GeometryDrawing.Geometry>
+                        <PathGeometry Figures="M24,8 L10,14 L10,24 C10,32 16,38 24,42 C32,38 38,32 38,24 L38,14 Z"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <!-- Lock body -->
+                <GeometryDrawing Brush="White">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="19,25,10,8"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <!-- Lock ring -->
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="24,22" RadiusX="5" RadiusY="5"/>
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="White" Thickness="2.5"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <!-- Keyhole -->
+                <GeometryDrawing Brush="#2563EB">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="24,28" RadiusX="1.5" RadiusY="1.5"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#2563EB">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="23,28,2,3"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage>
+    </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme />
+        <StyleInclude Source="/Styles/CommonStyles.axaml"/>
+    </Application.Styles>
+
+</Application>

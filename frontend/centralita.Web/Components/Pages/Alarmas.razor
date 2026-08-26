@@ -1,0 +1,400 @@
+@page "/alarmas"
+@attribute [Authorize(Policy = "Centralita")]
+@implements IDisposable
+@inject Centralita.ApiClient.AlarmasApiClient Api
+@inject Centralita.ApiClient.UrbanizacionesApiClient UrbanizacionesApi
+@inject NavigationManager Navigation
+
+<PageTitle>Alarmas</PageTitle>
+
+<h1>Alarmas</h1>
+
+<form @onsubmit="SearchAsync">
+    <label>Buscar <input @bind="search" /></label>
+    <label>Urbanización <select @bind="urbanization"><option value="">Todas</option>@foreach(var name in FilterUrbanizations){<option value="@name">@name</option>}</select></label>
+    <label>Tipo <select @bind="type"><option value="">Todos</option>@foreach(var alarmType in AlarmTypes){<option value="@alarmType.Value">@alarmType.Label</option>}</select></label>
+    <label>
+        Estado
+        <select @bind="state">
+            <option value="">Todos</option>
+            <option>ACTIVA</option>
+            <option>INACTIVA</option>
+        </select>
+    </label>
+    <button>Buscar</button>
+</form>
+
+<button @onclick="NewAsync">Nueva alarma</button>
+<AuthorizeView Roles="ROLE_ADMIN"><Authorized>
+    <button class="button-secondary" @onclick="ToggleInactiveAsync">@(showInactive ? "Ocultar bajas" : "Consultar bajas")</button>
+</Authorized></AuthorizeView>
+@if(showInactive)
+{
+    <section><h2>Alarmas dadas de baja</h2>
+    @if(inactive.Count==0){<p>No hay alarmas dadas de baja.</p>}else{<table><thead><tr><th>ID</th><th>Urbanización</th><th>Zona</th><th>Tipo</th><th>Estado operativo</th><th></th></tr></thead><tbody>
+    @foreach(var item in inactive){<tr><td>@item.Id</td><td>@item.Zona?.Urbanizacion?.Nombre</td><td>@(item.Zona?.Direccion??item.Zona?.Descripcion)</td><td>@StatusBadge.Humanize(item.Tipo)</td><td><StatusBadge Value="@(item.Activa?"ACTIVA":"INACTIVA")" /></td><td><button disabled="@saving" @onclick="()=>ReactivateAsync(item.Id)">Reactivar alta</button></td></tr>}
+    </tbody></table>}</section>
+}
+@if (operationFeedback is not null) { <p class="operation-feedback" role="status">@operationFeedback</p> }
+
+@if (editing)
+{
+    <DialogModal Title="@(editId is null ? "Nueva alarma" : $"Editar alarma #{editId}")" OnClose="CloseEditor">
+        <p class="muted alarm-form-intro">
+            Selecciona primero la urbanización para mostrar únicamente sus zonas disponibles.
+        </p>
+
+        @if (formError is not null)
+        {
+            <p role="alert">@formError</p>
+        }
+
+        <div class="form-grid">
+            <label>
+                Urbanización
+                <select @bind="selectedUrbanizationId" @bind:after="LoadZonesAsync" disabled="@loadingOptions">
+                    <option value="0">Selecciona una urbanización</option>
+                    @foreach (var item in urbanizations)
+                    {
+                        <option value="@item.Id">@item.Nombre</option>
+                    }
+                </select>
+            </label>
+
+            <label>
+                Zona
+                <select @bind="form.ZonaId" disabled="@(loadingOptions || loadingZones || selectedUrbanizationId == 0)">
+                    <option value="0">@ZonePlaceholder</option>
+                    @foreach (var zone in zones)
+                    {
+                        <option value="@zone.Id">@ZoneLabel(zone)</option>
+                    }
+                </select>
+            </label>
+
+            <label>
+                Tipo
+                <select @bind="form.Tipo">
+                    <option value="">Selecciona un tipo</option>
+                    @if (!string.IsNullOrWhiteSpace(form.Tipo) && !AlarmTypes.Any(x => x.Value == form.Tipo))
+                    {
+                        <option value="@form.Tipo">@form.Tipo</option>
+                    }
+                    @foreach (var alarmType in AlarmTypes)
+                    {
+                        <option value="@alarmType.Value">@alarmType.Label</option>
+                    }
+                </select>
+            </label>
+
+            <label>
+                Activación
+                <select @bind="ActivationMode">
+                    <option value="manual">Manual</option>
+                    <option value="automatic">Automática</option>
+                </select>
+            </label>
+
+            <label>
+                Latitud <span class="muted">(opcional)</span>
+                <input type="number" min="-90" max="90" step="any" placeholder="42.343992" @bind="form.Latitud" />
+            </label>
+
+            <label>
+                Longitud <span class="muted">(opcional)</span>
+                <input type="number" min="-180" max="180" step="any" placeholder="-3.696906" @bind="form.Longitud" />
+            </label>
+        </div>
+
+        <div class="modal-actions">
+            <button disabled="@(saving || !CanSave)" @onclick="SaveAsync">
+                @(saving ? "Guardando…" : editId is null ? "Guardar alarma" : "Guardar cambios")
+            </button>
+            <button class="button-secondary" disabled="@saving" @onclick="CloseEditor">Cancelar</button>
+        </div>
+    </DialogModal>
+}
+
+@if (error is not null)
+{
+    <p role="alert">@error</p>
+}
+
+@if (loading)
+{
+    <p>Cargando…</p>
+}
+else
+{
+    <p>@result.Estadisticas.Total alarmas · @result.Estadisticas.Activas activas · @result.Estadisticas.Manuales manuales</p>
+    <table>
+        <thead><tr><th>ID</th><th>Urbanización</th><th>Zona</th><th>Tipo</th><th>Activación</th><th>Estado</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var item in result.Content)
+            {
+                <tr>
+                    <td>@item.Id</td>
+                    <td>@item.Zona?.Urbanizacion?.Nombre</td>
+                    <td>@(item.Zona?.Direccion ?? item.Zona?.Descripcion)</td>
+                    <td>@StatusBadge.Humanize(item.Tipo)</td>
+                    <td>@(item.ActivacionManual ? "Manual" : "Automática")</td>
+                    <td><StatusBadge Value="@(item.Activa ? "ACTIVA" : "INACTIVA")" /></td>
+                    <td>
+                        <button @onclick="() => EditAsync(item)">Editar</button>
+                        <button class="@(item.Activa ? "button-secondary" : "")" disabled="@saving" @onclick="() => pendingStateChange = item">@(item.Activa ? "Desactivar" : "Activar")</button>
+                        <button class="button-danger" disabled="@saving" @onclick="() => pendingDelete = item">Dar de baja</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <Pagination CurrentPage="page" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />
+}
+<DeactivationDialog Visible="@(pendingDelete is not null)" Working="saving" Error="@deleteError" Message="@($"La alarma #{pendingDelete?.Id} se dará de baja y conservará todas sus activaciones históricas.")" OnConfirm="ConfirmDeleteAsync" OnCancel="CancelDelete" />
+<ConfirmDialog Visible="@(pendingStateChange is not null)" Working="saving" Error="@stateChangeError" Title="@(pendingStateChange?.Activa == true ? "Desactivar alarma" : "Activar alarma")" Message="@StateChangeMessage" ConfirmText="@(pendingStateChange?.Activa == true ? "Sí, desactivar" : "Sí, activar")" WorkingText="Actualizando…" OnConfirm="ConfirmStateChangeAsync" OnCancel="CancelStateChange" />
+
+@code {
+    private static readonly (string Value, string Label)[] AlarmTypes =
+    [
+        ("PANICO", "Pánico"),
+        ("INCENDIO", "Incendio"),
+        ("HUMO", "Humo"),
+        ("INTRUSION", "Intrusión"),
+        ("ASISTENCIA_MEDICA", "Asistencia médica"),
+        ("AVERIA_TECNICA", "Avería técnica"),
+        ("CAIDA", "Caída"),
+        ("INACTIVIDAD", "Inactividad"),
+        ("SENSOR", "Sensor"),
+        ("TEST", "Test")
+    ];
+
+    private readonly CancellationTokenSource lifetime = new();
+    private Centralita.Shared.Activaciones.AlarmaListadoResponse result = new();
+    private Centralita.Shared.Activaciones.AlarmaWriteRequest form = new();
+    private List<Centralita.Shared.References.UrbanizacionReferenciaDto> urbanizations = [];
+    private List<Centralita.Shared.Urbanizaciones.ZonaListadoDto> zones = [];
+    private List<Centralita.Shared.Activaciones.AlarmaDto> inactive = [];
+    private string search = "", urbanization = "", type = "", state = "";
+    private IEnumerable<string> FilterUrbanizations => result.OpcionesFiltro.TryGetValue("urbanizaciones", out List<string>? values) ? values : [];
+    private string? error, formError, deleteError, stateChangeError, operationFeedback;
+    private long? editId;
+    private Centralita.Shared.Activaciones.AlarmaDto? pendingDelete;
+    private Centralita.Shared.Activaciones.AlarmaDto? pendingStateChange;
+    private long selectedUrbanizationId;
+    private int page;
+    private bool loading, saving, editing, loadingOptions, loadingZones,showInactive;
+
+    private bool CoordinatesAreValid =>
+        (form.Latitud is null && form.Longitud is null) ||
+        (form.Latitud is >= -90 and <= 90 && form.Longitud is >= -180 and <= 180);
+
+    private bool CanSave =>
+        form.ZonaId > 0 &&
+        !string.IsNullOrWhiteSpace(form.Tipo) &&
+        CoordinatesAreValid &&
+        !loadingOptions &&
+        !loadingZones;
+
+    private string ActivationMode
+    {
+        get => form.ActivacionManual ? "manual" : "automatic";
+        set => form.ActivacionManual = string.Equals(value, "manual", StringComparison.Ordinal);
+    }
+
+    private string ZonePlaceholder => selectedUrbanizationId == 0
+        ? "Selecciona antes una urbanización"
+        : loadingZones
+            ? "Cargando zonas…"
+            : zones.Count == 0 ? "No hay zonas disponibles" : "Selecciona una zona";
+
+    private string StateChangeMessage => pendingStateChange?.Activa == true
+        ? $"La alarma #{pendingStateChange.Id} dejará de generar nuevas activaciones. Su historial se conservará."
+        : $"La alarma #{pendingStateChange?.Id} volverá a estar activa.";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task SearchAsync() { page = 0; await LoadAsync(); }
+    private async Task GoToPageAsync(int value) { page = value; await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            result = await Api.GetListAsync(page, 20, search, urbanization, type, null, state, lifetime.Token);
+        }
+        catch (Centralita.ApiClient.ApiException ex) { Handle(ex); }
+        finally { loading = false; }
+    }
+
+    private async Task NewAsync()
+    {
+        operationFeedback = null;
+        editId = null;
+        selectedUrbanizationId = 0;
+        form = new() { Activa = true, Tipo = "PANICO", ActivacionManual = true };
+        zones = [];
+        editing = true;
+        await LoadUrbanizationsAsync();
+    }
+
+    private async Task EditAsync(Centralita.Shared.Activaciones.AlarmaDto item)
+    {
+        editId = item.Id;
+        selectedUrbanizationId = item.Zona?.Urbanizacion?.Id ?? 0;
+        form = new()
+        {
+            ZonaId = item.Zona?.Id ?? 0,
+            Tipo = item.Tipo,
+            ActivacionManual = item.ActivacionManual,
+            Activa = item.Activa,
+            Latitud = item.Latitud,
+            Longitud = item.Longitud
+        };
+        editing = true;
+        await LoadUrbanizationsAsync();
+        await LoadZonesAsync(preserveSelectedZone: true);
+    }
+
+    private async Task LoadUrbanizationsAsync()
+    {
+        loadingOptions = true;
+        formError = null;
+        try
+        {
+            Centralita.Shared.Urbanizaciones.UrbanizacionListadoResponse response =
+                await UrbanizacionesApi.GetListAsync(0, 100, null, null, lifetime.Token);
+            urbanizations = response.Content.ConvertAll(item =>
+                new Centralita.Shared.References.UrbanizacionReferenciaDto { Id = item.Id, Nombre = item.Nombre });
+            if (urbanizations.Count == 0)
+                formError = "No hay urbanizaciones disponibles. Crea una urbanización antes de registrar la alarma.";
+        }
+        catch (Centralita.ApiClient.ApiException ex)
+        {
+            HandleFormError(ex, "No se pudieron cargar las urbanizaciones.");
+        }
+        finally { loadingOptions = false; }
+    }
+
+    private Task LoadZonesAsync() => LoadZonesAsync(preserveSelectedZone: false);
+
+    private async Task LoadZonesAsync(bool preserveSelectedZone)
+    {
+        long previousZoneId = preserveSelectedZone ? form.ZonaId : 0;
+        form.ZonaId = 0;
+        zones = [];
+        formError = null;
+
+        if (selectedUrbanizationId == 0)
+            return;
+
+        loadingZones = true;
+        try
+        {
+            zones = await UrbanizacionesApi.GetZonesAsync(selectedUrbanizationId, lifetime.Token);
+            if (previousZoneId > 0 && zones.Any(x => x.Id == previousZoneId))
+                form.ZonaId = previousZoneId;
+            if (zones.Count == 0)
+                formError = "La urbanización seleccionada no tiene zonas disponibles.";
+        }
+        catch (Centralita.ApiClient.ApiException ex)
+        {
+            HandleFormError(ex, "No se pudieron cargar las zonas de la urbanización.");
+        }
+        finally { loadingZones = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave)
+        {
+            formError = "Selecciona una urbanización, una zona y un tipo. Las coordenadas deben estar vacías o completas y ser válidas.";
+            return;
+        }
+
+        await Mutate(async () =>
+        {
+            Centralita.Shared.Activaciones.AlarmaDto? saved;
+            if (editId is long id)
+                saved = await Api.UpdateAsync(id, form, Key("update"), lifetime.Token);
+            else
+                saved = await Api.CreateAsync(form, Key("create"), lifetime.Token);
+
+            editing = false;
+            operationFeedback = saved is null
+                ? (editId is null ? "Alarma creada correctamente." : "Alarma actualizada correctamente.")
+                : (editId is null ? $"Alarma {saved.Id} creada correctamente." : $"Alarma {saved.Id} actualizada correctamente.");
+            await LoadAsync();
+        }, useFormError: true);
+    }
+
+    private async Task DeleteAsync(long id,string reason) => await Mutate(async () =>
+    {
+        await Api.DeactivateRegistrationAsync(id,reason,Key("deactivate"),lifetime.Token);
+        await LoadAsync();
+        pendingDelete=null;
+    },setError:value=>deleteError=value);
+    private async Task ConfirmDeleteAsync(string reason){if(pendingDelete is null)return;await DeleteAsync(pendingDelete.Id,reason);}
+    private void CancelDelete(){pendingDelete=null;deleteError=null;}
+    private async Task ToggleInactiveAsync(){showInactive=!showInactive;if(showInactive)await LoadInactiveAsync();}
+    private async Task LoadInactiveAsync(){try{inactive=await Api.GetInactiveAsync(lifetime.Token);}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}}
+    private async Task ReactivateAsync(long id)=>await Mutate(async()=>{await Api.ReactivateAsync(id,Key("reactivate"),lifetime.Token);await Task.WhenAll(LoadAsync(),LoadInactiveAsync());});
+    private async Task ConfirmStateChangeAsync()
+    {
+        if (pendingStateChange is null) return;
+        long id = pendingStateChange.Id;
+        bool newState = !pendingStateChange.Activa;
+        await Mutate(async () =>
+        {
+            Centralita.Shared.Activaciones.AlarmaDto? updated = await Api.ChangeStateAsync(id, newState, Key("state"), lifetime.Token);
+            operationFeedback = updated?.Activa == true || (updated is null && newState)
+                ? $"Alarma {id} activada correctamente."
+                : $"Alarma {id} desactivada correctamente.";
+            await LoadAsync();
+            pendingStateChange = null;
+        },setError:value=>stateChangeError=value);
+    }
+
+    private async Task Mutate(Func<Task> action, bool useFormError = false, Action<string?>? setError = null)
+    {
+        if (saving) return;
+        saving = true;
+        if (setError is not null) setError(null); else if (useFormError) formError = null; else error = null;
+        try { await action(); }
+        catch (Centralita.ApiClient.ApiException ex)
+        {
+            if ((int)ex.Problem.Status == 401) Navigation.NavigateTo("/session-expired", true);
+            else if (setError is not null) setError(ex.Message);
+            else if (useFormError) HandleFormError(ex, ex.Message);
+            else Handle(ex);
+        }
+        finally { saving = false; }
+    }
+
+    private void CloseEditor() { if (!saving) editing = false; }
+    private void CancelStateChange(){pendingStateChange=null;stateChangeError=null;}
+
+    private void HandleFormError(Centralita.ApiClient.ApiException ex, string message)
+    {
+        if ((int)ex.Problem.Status == 401) Navigation.NavigateTo("/session-expired", true);
+        else formError = message;
+    }
+
+    private void Handle(Centralita.ApiClient.ApiException ex)
+    {
+        if ((int)ex.Problem.Status == 401) Navigation.NavigateTo("/session-expired", true);
+        else error = ex.Message;
+    }
+
+    private static string ZoneLabel(Centralita.Shared.Urbanizaciones.ZonaListadoDto zone) =>
+        $"{zone.Texto} · {(zone.Tipo == "RESIDENCIA" ? "Residencia" : "Zona común")}";
+
+    private static string Key(string operation) => $"web-alarm-{operation}-{Guid.NewGuid():N}";
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

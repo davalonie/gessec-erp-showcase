@@ -1,0 +1,16 @@
+@page "/configuracion"
+@attribute [Authorize(Policy = "Centralita")]
+@inject IJSRuntime JS
+
+<PageTitle>Configuración</PageTitle>
+
+<h1>Configuración</h1>
+<section class="settings-panel">
+    <h2>Apariencia</h2>
+    <p class="muted">El tema se guarda en este navegador.</p>
+    <button type="button" @onclick="ToggleThemeAsync">Cambiar tema claro/oscuro</button>
+</section>
+
+@code {
+    private async Task ToggleThemeAsync() => await JS.InvokeVoidAsync("gessecTheme.toggle");
+}

@@ -1,0 +1,27 @@
+name: Analizar imagenes de observabilidad
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - prom/prometheus:v3.13.1
+          - grafana/grafana:13.1.4
+    steps:
+      - name: Analizar ${{ matrix.image }} con Trivy
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: ${{ matrix.image }}
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+          scanners: vuln

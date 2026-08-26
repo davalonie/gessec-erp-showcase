@@ -1,0 +1,478 @@
+<UserControl x:Class="centralita.Modules.Urbanizaciones.Views.UrbanizacionesView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:centralita.Modules.Urbanizaciones.ViewModels"
+             x:DataType="vm:UrbanizacionesViewModel">
+
+    <UserControl.Styles>
+
+        <Style Selector="TextBlock.ColHeader">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#6B7280"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+
+        <Style Selector="ComboBox.FiltroCombo">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="150"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style Selector="TextBox.FiltroTexto">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="190"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style Selector="ListBox.Lista &gt; ListBoxItem:selected Border.Fila">
+            <Setter Property="Background" Value="{DynamicResource SelectionBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SelectionBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
+
+    </UserControl.Styles>
+
+    <Grid Background="{DynamicResource AppBackgroundBrush}" MinWidth="640">
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- TARJETAS -->
+        <Grid Grid.Row="0" Height="100">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Classes="Card" Margin="0,0,16,16">
+                <StackPanel>
+                    <TextBlock Text="Urbanizaciones" Classes="MutedText"/>
+                    <TextBlock Text="{Binding TotalUrbanizaciones}" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Classes="Card" Margin="0,0,16,16">
+                <StackPanel>
+                    <TextBlock Text="Con contrato" Classes="MutedText"/>
+                    <TextBlock Text="{Binding TotalConContrato}" FontSize="32" FontWeight="Bold" Foreground="#F59E0B" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2" Classes="Card" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Zonas totales" Classes="MutedText"/>
+                    <TextBlock Text="{Binding TotalZonas}" FontSize="32" FontWeight="Bold" Foreground="#2563EB" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- BARRA DE HERRAMIENTAS -->
+        <Border Grid.Row="1" Classes="Card" Margin="0,0,0,16">
+            <Grid RowDefinitions="Auto,Auto">
+
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="Urbanizaciones gestionadas" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding TextoMostrando}" Classes="MutedText" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Nueva urbanización" Classes="PrimaryButton"
+                                Command="{Binding AbrirNuevaUrbanizacionCommand}" Margin="0,0,10,0"/>
+                        <Button Content="Consultar bajas" Classes="SecondaryButton" Command="{Binding AbrirBajasCommand}" IsVisible="{Binding EsAdmin}" Margin="0,0,10,0"/>
+                        <Button Content="Refrescar" Classes="SecondaryButton"
+                                Command="{Binding RefrescarCommand}"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                        <TextBlock Text="Contrato" Classes="SmallLabel"/>
+                        <ComboBox ItemsSource="{Binding ContratosFiltro}" SelectedItem="{Binding ContratoFiltro}" Classes="FiltroCombo"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                        <TextBlock Text="Buscar" Classes="SmallLabel"/>
+                        <TextBox Text="{Binding TextoBusqueda, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 PlaceholderText="Nombre de urbanización..." Height="34" VerticalContentAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+                        <Button Content="Limpiar filtros" Classes="SecondaryButton" Command="{Binding LimpiarFiltrosCommand}"/>
+                    </StackPanel>
+                </Grid>
+
+            </Grid>
+        </Border>
+
+        <!-- CUERPO -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.55*" MinWidth="380"/>
+                <ColumnDefinition Width="1*" MinWidth="290"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LISTADO -->
+            <Border Grid.Column="0" Classes="Card" Margin="0,0,16,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Listado de urbanizaciones" Classes="SectionTitle"/>
+
+                    <Grid DockPanel.Dock="Top" Margin="11,0,11,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="140"/>
+                            <ColumnDefinition Width="100"/>
+                            <ColumnDefinition Width="100"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Nombre"        Classes="ColHeader"/>
+                        <TextBlock Grid.Column="1" Text="Zonas totales" Classes="ColHeader"/>
+                        <TextBlock Grid.Column="2" Text="Contrato"      Classes="ColHeader"/>
+                    </Grid>
+
+                    <!-- PAGINACIÓN -->
+                    <Border DockPanel.Dock="Bottom" IsVisible="{Binding MostrarPaginacion}" Margin="0,10,0,0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button Content="← Anterior" Classes="SecondaryButton" Command="{Binding PaginaAnteriorCommand}" Margin="0,0,10,0"/>
+                            <TextBlock Text="{Binding TextoPaginacion}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#4B5563"/>
+                            <Button Content="Siguiente →" Classes="SecondaryButton" Command="{Binding PaginaSiguienteCommand}" Margin="10,0,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <ListBox ItemsSource="{Binding Urbanizaciones}"
+                             SelectedItem="{Binding Seleccionada}"
+                             Classes="Lista" Background="Transparent" BorderThickness="0" Padding="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:UrbanizacionResumen">
+                                <Border Classes="Fila" Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MinWidth="140"/>
+                                            <ColumnDefinition Width="100"/>
+                                            <ColumnDefinition Width="100"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0" Text="{Binding Nombre}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+
+                                        <TextBlock Grid.Column="1" Text="{Binding NumZonas}" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+
+                                        <Border Grid.Column="2" Background="{Binding ContratoEstadoBg}" BorderBrush="{Binding ContratoEstadoBorde}" BorderThickness="1"
+                                                CornerRadius="12" Padding="8,4" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ContratoEstadoVisual}" Foreground="{Binding ContratoEstadoFg}" FontWeight="SemiBold" FontSize="12"/>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- DETALLE -->
+            <Border Grid.Column="1" Classes="Card">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Ficha de la urbanización" Classes="SectionTitle"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel IsVisible="{Binding HaySeleccion}">
+
+                            <Border Background="{DynamicResource DetailHeaderSurfaceBrush}" BorderBrush="{DynamicResource DetailHeaderBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="18" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Seleccionada.Nombre}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource DetailHeaderTitleBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="Composición" Classes="SmallLabel"/>
+                            <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,5,0,16">
+                                <Grid ColumnDefinitions="*,*">
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Zonas comunes" Classes="SmallLabel"/>
+                                        <TextBlock Text="{Binding Seleccionada.NumZonasComunes}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Bold" FontSize="18" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Residencias" Classes="SmallLabel"/>
+                                        <TextBlock Text="{Binding Seleccionada.NumResidencias}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Bold" FontSize="18" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Text="Contrato" Classes="SmallLabel"/>
+                            <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,5,0,16">
+                                <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Estado:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Seleccionada.ContratoEstadoVisual}" Foreground="{Binding Seleccionada.ContratoEstadoFg}" FontWeight="Bold" Margin="0,0,0,8"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Vigencia:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock Text="{Binding Seleccionada.ContratoInicio}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Text=" — " Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBlock Text="{Binding Seleccionada.ContratoFin}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Patrullas/semana:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Seleccionada.NumMinPatrullas}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Tiempo respuesta:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Seleccionada.TiempoRespuestaVisual}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Penalización:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Seleccionada.PenalizacionVisual}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                </Grid>
+                            </Border>
+
+                            <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                                <StackPanel>
+                                    <TextBlock Text="Acciones" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+                                    <Button Content="Asignar nuevo contrato" Classes="PrimaryButton" HorizontalAlignment="Stretch"
+                                            Command="{Binding AbrirAsignarContratoCommand}" Margin="0,0,0,8"/>
+                                    <Button Content="Consultar historial de contratos" Classes="SecondaryButton" HorizontalAlignment="Stretch"
+                                            Command="{Binding AbrirHistorialContratosCommand}" Margin="0,0,0,8"/>
+                                    <Button Content="Gestionar zonas" Classes="SecondaryButton" HorizontalAlignment="Stretch"
+                                            Command="{Binding AbrirZonasCommand}" Margin="0,0,0,8"/>
+                                    <Button Content="Dar de baja" Classes="DangerButton" Command="{Binding AbrirBajaCommand}"
+                                            IsVisible="{Binding EsAdmin}" HorizontalAlignment="Stretch"/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+        </Grid>
+
+        <!-- OVERLAY: NUEVA URBANIZACIÓN -->
+        <Border Grid.Row="0" Grid.RowSpan="3"
+                Background="#80111827"
+                IsVisible="{Binding MostrarFormularioNuevaUrbanizacion}">
+
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="420"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #33000000">
+                <StackPanel>
+                    <TextBlock Text="Nueva urbanización" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Introduzca el nombre de la nueva urbanización" Classes="MutedText" Margin="0,4,0,16"/>
+
+                    <TextBlock Text="Nombre" Classes="SmallLabel"/>
+                    <TextBox Text="{Binding NombreNuevaUrbanizacion, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="Residencial Los Limones" Height="36" Margin="0,0,0,4"/>
+
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="#B91C1C" BorderThickness="1" CornerRadius="10"
+                            Padding="12,8" Margin="0,10,0,0" IsVisible="{Binding MensajeNuevaUrbanizacionVisible}">
+                        <TextBlock Text="{Binding MensajeNuevaUrbanizacion}" Foreground="#B91C1C"
+                                   FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                        <Button Content="Cancelar" Classes="SecondaryButton"
+                                Command="{Binding CancelarNuevaUrbanizacionCommand}" Margin="0,0,10,0"/>
+                        <Button Content="Crear urbanización" Classes="PrimaryButton"
+                                Command="{Binding GuardarNuevaUrbanizacionCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- OVERLAY: ASIGNAR CONTRATO -->
+        <Border Grid.Row="0" Grid.RowSpan="3"
+                Background="#80111827"
+                IsVisible="{Binding MostrarFormularioContrato}">
+
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="460" MaxHeight="640"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #33000000">
+                <StackPanel>
+                    <TextBlock Text="{Binding TituloFormularioContrato}" FontSize="21" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Complete los datos del contrato" Classes="MutedText" Margin="0,4,0,16"/>
+
+                    <Grid ColumnDefinitions="*,14,*" Margin="0,0,0,12">
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Patrullas mín./semana" Classes="SmallLabel"/>
+                            <TextBox Text="{Binding ContratoNumPatrullas, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     PlaceholderText="7" Height="36"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Tiempo respuesta (min)" Classes="SmallLabel"/>
+                            <TextBox Text="{Binding ContratoTiempoRespuesta, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     PlaceholderText="15" Height="36"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="Penalización económica (€/semana)" Classes="SmallLabel"/>
+                    <TextBox Text="{Binding ContratoPenalizacion, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="1000" Height="36" Margin="0,0,0,12"/>
+
+                    <Grid ColumnDefinitions="*,14,*">
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Fecha contratación" Classes="SmallLabel"/>
+                            <CalendarDatePicker SelectedDate="{Binding ContratoFechaInicio, Mode=TwoWay}" Height="36"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Fecha fin" Classes="SmallLabel"/>
+                            <CalendarDatePicker SelectedDate="{Binding ContratoFechaFin, Mode=TwoWay}" Height="36"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="#B91C1C" BorderThickness="1" CornerRadius="10"
+                            Padding="12,8" Margin="0,12,0,0" IsVisible="{Binding MensajeContratoVisible}">
+                        <TextBlock Text="{Binding MensajeContrato}" Foreground="#B91C1C"
+                                   FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                        <Button Content="Cancelar" Classes="SecondaryButton"
+                                Command="{Binding CancelarAsignarContratoCommand}" Margin="0,0,10,0"/>
+                        <Button Content="Guardar contrato" Classes="PrimaryButton"
+                                Command="{Binding GuardarAsignarContratoCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- OVERLAY: HISTORIAL DE CONTRATOS -->
+        <Border Grid.Row="0" Grid.RowSpan="3"
+                Background="#80111827"
+                IsVisible="{Binding MostrarHistorialContratos}">
+
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="520" MaxHeight="620"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #33000000">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                        <TextBlock Grid.Column="0" Text="{Binding TituloHistorialContratos}" FontSize="21"
+                                   FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        <Button Grid.Column="1" Content="Cerrar" Classes="SecondaryButton"
+                                Command="{Binding CerrarHistorialContratosCommand}"/>
+                    </Grid>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="300">
+                        <StackPanel>
+                            <ItemsControl ItemsSource="{Binding ContratosHistorial}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ContratoHistorialItem">
+                                        <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                                                CornerRadius="12" Padding="12" Margin="0,0,0,8">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="{Binding Periodo}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                    <TextBlock Text="{Binding Patrullas}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,3,0,0"/>
+                                                    <TextBlock Text="{Binding TiempoRespuesta}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                                                    <TextBlock Text="{Binding Penalizacion}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Estado}" Foreground="{Binding EstadoFg}"
+                                                           FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
+        <!-- OVERLAY: ZONAS -->
+        <Border Grid.Row="0" Grid.RowSpan="3"
+                Background="#80111827"
+                IsVisible="{Binding MostrarZonas}">
+
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="580" MaxHeight="650"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #33000000">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                        <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <TextBlock Text="Zonas" Classes="MutedText" FontSize="12"/>
+                            <TextBlock Text="{Binding TituloZonas}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                            <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0">
+                                <TextBlock.Text>
+                                    <MultiBinding StringFormat="{}Mostrando {0} de {1} zonas">
+                                        <Binding Path="ZonasFiltradas.Count"/>
+                                        <Binding Path="TotalZonasModal"/>
+                                    </MultiBinding>
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Content="Crear zona" Classes="PrimaryButton"
+                                    Command="{Binding AbrirFormularioZonaCommand}" Margin="0,0,8,0"/>
+                            <Button Content="Cerrar" Classes="SecondaryButton"
+                                    Command="{Binding CerrarZonasCommand}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Buscador -->
+                    <TextBox DockPanel.Dock="Top"
+                             Text="{Binding BusquedaZona, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="Buscar por dirección o tipo..."
+                             Height="36" Margin="0,0,0,12"/>
+
+                    <!-- Lista de zonas -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="400">
+                        <ItemsControl ItemsSource="{Binding ZonasFiltradas}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ZonaItem">
+                                    <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                                            CornerRadius="10" Padding="10" Margin="0,0,0,6">
+                                        <Grid ColumnDefinitions="Auto,*">
+                                            <Border Grid.Column="0" Background="{Binding TipoBg}" BorderBrush="{Binding TipoBorde}" BorderThickness="1"
+                                                    CornerRadius="12" Padding="8,4" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding Tipo}" Foreground="{Binding TipoFg}" FontWeight="SemiBold" FontSize="11"/>
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding Texto}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
+        <!-- OVERLAY: CREAR ZONA (sobre la lista de zonas) -->
+        <Border Grid.Row="0" Grid.RowSpan="3"
+                Background="#80111827"
+                IsVisible="{Binding MostrarFormularioZona}">
+
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="420"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #33000000">
+                <StackPanel>
+                    <TextBlock Text="Crear zona" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Seleccione el tipo e introduzca los datos" Classes="MutedText" Margin="0,4,0,16"/>
+
+                    <TextBlock Text="Tipo de zona" Classes="SmallLabel"/>
+                    <ComboBox ItemsSource="{Binding TiposZona}" SelectedItem="{Binding TipoZonaNueva}"
+                              Height="36" MinWidth="200" Margin="0,0,0,12"/>
+
+                    <TextBlock Text="Dirección / Descripción" Classes="SmallLabel"/>
+                    <TextBox Text="{Binding TextoZonaNueva, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="Calle Mayor 12 / Piscina comunitaria" Height="36" Margin="0,0,0,4"/>
+
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="#B91C1C" BorderThickness="1" CornerRadius="10"
+                            Padding="12,8" Margin="0,10,0,0" IsVisible="{Binding MensajeZonaVisible}">
+                        <TextBlock Text="{Binding MensajeZona}" Foreground="#B91C1C"
+                                   FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                        <Button Content="Cancelar" Classes="SecondaryButton"
+                                Command="{Binding CancelarFormularioZonaCommand}" Margin="0,0,10,0"/>
+                        <Button Content="Crear zona" Classes="PrimaryButton"
+                                Command="{Binding GuardarZonaCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <Border Grid.RowSpan="3" Background="#80111827" IsVisible="{Binding MostrarBajas}"><Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="620" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"><DockPanel><Button DockPanel.Dock="Bottom" Content="Cerrar" Classes="SecondaryButton" Command="{Binding CerrarBajasCommand}" Margin="0,16,0,0"/><TextBlock DockPanel.Dock="Top" Text="Urbanizaciones dadas de baja" FontSize="22" FontWeight="Bold" Margin="0,0,0,16"/><ScrollViewer><ItemsControl ItemsSource="{Binding RegistrosBaja}"><ItemsControl.ItemTemplate><DataTemplate><Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8"><StackPanel><TextBlock Text="{Binding Titulo}" FontWeight="Bold"/><TextBlock Text="{Binding Detalle}" Classes="MutedText"/></StackPanel><Button Grid.Column="1" Content="Reactivar" Classes="PrimaryButton" Command="{Binding ReactivarCommand}"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></DockPanel></Border></Border>
+        <Border Grid.RowSpan="3" Background="#80111827" IsVisible="{Binding MostrarConfirmacionBaja}"><Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center"><StackPanel><TextBlock Text="Dar de baja la urbanización" FontSize="22" FontWeight="Bold"/><TextBlock Text="Indica el motivo. El historial se conservará." Classes="MutedText" Margin="0,8,0,12"/><TextBox Text="{Binding MotivoBaja}" MaxLength="500" AcceptsReturn="True" MinHeight="80"/><TextBlock Text="{Binding ErrorBaja}" Foreground="#EF4444" Margin="0,8,0,0"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0"><Button Content="Volver" Classes="SecondaryButton" Command="{Binding CancelarBajaCommand}" Margin="0,0,10,0"/><Button Content="Dar de baja" Classes="DangerButton" Command="{Binding DarDeBajaCommand}"/></StackPanel></StackPanel></Border></Border>
+    </Grid>
+
+</UserControl>

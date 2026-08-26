@@ -1,0 +1,15 @@
+@page "/informes"
+@attribute [Authorize(Policy="Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.InformesApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Informes</PageTitle><h1>Informes</h1>
+<section class="report-toolbar"><label>Desde <DatePicker @bind-Value="from" /></label><label>Hasta <DatePicker @bind-Value="to" /></label><button disabled="@working" @onclick="GenerateAsync">Generar</button><button disabled="@working" @onclick="LoadAsync">Actualizar</button></section>
+@if(message is not null){<p role="status">@message</p>}@if(error is not null){<p role="alert">@error</p>}
+<table><thead><tr><th>Archivo</th><th>Tamaño</th><th>Modificado</th><th></th></tr></thead><tbody>@foreach(var item in reports){<tr><td>@item.Archivo</td><td>@Size(item.TamanoBytes)</td><td>@item.Modificado</td><td><a href="@($"/web/informes/descargar/{Uri.EscapeDataString(item.Archivo)}")">Descargar</a></td></tr>}</tbody></table>
+@code{
+private readonly CancellationTokenSource lifetime=new();private List<Centralita.Shared.Informes.InformeListadoDto> reports=[];private string from="",to="";private string? message,error;private bool working;
+protected override Task OnInitializedAsync()=>LoadAsync();private async Task LoadAsync(){working=true;error=null;try{reports=await Api.GetListAsync(lifetime.Token);}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}finally{working=false;}}
+private async Task GenerateAsync(){if(working)return;if((string.IsNullOrWhiteSpace(from))!=string.IsNullOrWhiteSpace(to)){error="Indica ambas fechas o ninguna.";return;}working=true;error=null;message="Generando informe…";try{var result=await Api.GenerateWeeklyAsync(Empty(from),Empty(to),$"web-report-{Guid.NewGuid():N}",lifetime.Token);message=result is null?"El servicio no devolvió un trabajo.":$"Informe generado: {result.Archivo}";await LoadAsync();}catch(OperationCanceledException)when(lifetime.IsCancellationRequested){}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}catch(Exception ex){error=ex.Message;}finally{working=false;}}
+private void Handle(Centralita.ApiClient.ApiException ex){if((int)ex.Problem.Status==401)Navigation.NavigateTo("/session-expired",true);else error=ex.Message;}private static string? Empty(string value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();private static string Size(long bytes)=>bytes>=1048576?$"{bytes/1048576d:F1} MB":$"{bytes/1024d:F1} KB";public ValueTask DisposeAsync(){lifetime.Cancel();lifetime.Dispose();return ValueTask.CompletedTask;}}

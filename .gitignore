@@ -1,0 +1,41 @@
+.env
+*.swp
+*.swo
+docker/data/
+
+# .NET / Visual Studio
+**/[Bb]in/
+**/[Oo]bj/
+.vs/
+.idea/
+**/.idea/
+*.user
+*.rsuser
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+
+
+# Releases generadas localmente
+/release-assets/
+/publish/
+/dist/
+/artifacts/
+
+# Publicaciones .NET
+**/bin/
+**/obj/
+
+/reports/informes_generados/*
+!/reports/informes_generados/.gitkeep
+
+# Variables locales y credenciales. Docker Compose las obtiene del entorno
+# (por ejemplo, mediante la herramienta de gestión usada en el despliegue).
+**/.env
+**/.env.*
+!**/.env.example
+*.log
+
+# Credenciales locales del firmware de alarma
+/arduino/alarma/secrets.h

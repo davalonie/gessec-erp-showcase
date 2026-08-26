@@ -1,0 +1,492 @@
+<Window x:Class="centralita.Shell.Views.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shellVm="using:centralita.Shell.ViewModels"
+        xmlns:coreVm="using:centralita.ViewModels"
+        xmlns:local="using:centralita"
+        xmlns:centroVm="using:centralita.Modules.CentroOperativo.ViewModels"
+        xmlns:centroViews="using:centralita.Modules.CentroOperativo.Views"
+        xmlns:alarmasViews="using:centralita.Views"
+        x:DataType="shellVm:MainWindowViewModel"
+        Title="Gessec"
+        Height="820"
+        Width="1380"
+        MinHeight="760"
+        MinWidth="1200"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+    <Window.Resources>
+        <SolidColorBrush x:Key="ColorMenu" Color="#0F172A"/>
+    </Window.Resources>
+
+    <Window.DataTemplates>
+
+    <DataTemplate DataType="{x:Type centroVm:CentroOperativoViewModel}">
+        <centroViews:CentroOperativoView/>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type coreVm:AlarmasViewModel}">
+        <alarmasViews:AlarmasView/>
+    </DataTemplate>
+
+    <!-- Resuelve por convención el resto de módulos (XViewModel -> XView) -->
+    <local:ViewLocator/>
+
+</Window.DataTemplates>
+
+    <Window.Styles>
+
+        <Style Selector="Button.MenuButton">
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Margin" Value="0,4,0,4"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style Selector="Button.MenuButton:pointerover">
+            <Setter Property="Background" Value="#1E3A8A"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <Style Selector="Button.MenuButton.Active">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <Style Selector="Button.PrimaryButton">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#2563EB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style Selector="Button.SecondaryButton">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="Background" Value="{DynamicResource SecondaryButtonBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryButtonForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SecondaryButtonBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style Selector="Button.DangerButton">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="Background" Value="{DynamicResource DangerSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style Selector="Border.Card">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="Padding" Value="18"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BoxShadow" Value="0 2 12 0 #14000000"/>
+        </Style>
+
+        <Style Selector="TextBlock.SectionTitle">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+
+        <Style Selector="TextBlock.MutedText">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+
+        <Style Selector="TextBlock.SmallLabel">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+
+    </Window.Styles>
+
+    <Grid Background="{DynamicResource AppBackgroundBrush}">
+
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="250"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- MENÚ LATERAL -->
+        <Border Grid.Column="0"
+                Background="{StaticResource ColorMenu}"
+                Padding="22">
+
+            <DockPanel LastChildFill="True">
+
+                <StackPanel DockPanel.Dock="Top"
+                            Margin="0,0,0,28">
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <Image Source="{StaticResource GessecLogo}" Width="36" Height="36"
+                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock Text="GesSec"
+                                   Foreground="White"
+                                   FontSize="28"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <TextBlock Text="{DynamicResource Loc_SecurityCentre}"
+                               Foreground="#94A3B8"
+                               FontSize="13"
+                               Margin="1,4,0,0"/>
+                </StackPanel>
+
+                <!-- SESIÓN ACTUAL -->
+                <Border DockPanel.Dock="Bottom"
+                        Background="#111827"
+                        CornerRadius="14"
+                        Padding="14"
+                        Margin="0,12,0,0">
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding UsuarioSesion}"
+                                       Foreground="White"
+                                       FontWeight="SemiBold"
+                                       FontSize="14"/>
+                            <TextBlock Text="{Binding RolSesion}"
+                                       Foreground="#94A3B8"
+                                       FontSize="12"
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <Button Grid.Column="1"
+                                Content="{DynamicResource Loc_Logout}"
+                                Command="{Binding CerrarSesionCommand}"
+                                Height="30"
+                                Padding="12,0"
+                                VerticalAlignment="Center"
+                                Background="#1E293B"
+                                Foreground="#E2E8F0"
+                                BorderBrush="#334155"
+                                BorderThickness="1"
+                                FontSize="12"
+                                FontWeight="Bold"
+                                HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center"
+                                Cursor="Hand"/>
+                    </Grid>
+
+                </Border>
+
+                <Button DockPanel.Dock="Bottom" Content="Avisos e historial"
+                        Command="{Binding MostrarHistorialCommand}"
+                        Height="36" Margin="0,12,0,0" Background="#1E293B" Foreground="#E2E8F0"
+                        BorderBrush="#334155" BorderThickness="1" FontWeight="SemiBold" Cursor="Hand"/>
+
+                <Border DockPanel.Dock="Bottom"
+                        Background="#111827"
+                        CornerRadius="14"
+                        Padding="14"
+                        Margin="0,18,0,0">
+
+                 <StackPanel>
+                    <TextBlock Text="{Binding TextoSistemaConexion}"
+                            Foreground="{Binding ColorSistemaConexion}"
+                            FontWeight="SemiBold"
+                            FontSize="13"/>
+                    <Button Content="{DynamicResource Loc_Retry}"
+                            Command="{Binding ComprobarEstadoSistemaCommand}"
+                            IsVisible="{Binding MostrarBotonReintentar}"
+                            Height="30"
+                            Margin="0,12,0,0"
+                            Padding="10,0"
+                            Background="#2563EB"
+                            Foreground="White"
+                            BorderBrush="#2563EB"
+                            FontSize="12"
+                            FontWeight="Bold"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"
+                            Cursor="Hand"/>
+
+                </StackPanel>
+
+                </Border>
+
+                <!-- Solo el listado de módulos ocupa el espacio restante. Si la
+                     altura no basta, se desplaza sin invadir estado ni sesión. -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="0,0,6,0">
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsCentroOperativoActivo}"
+                            Content="{DynamicResource Loc_Operations}"
+                            Command="{Binding IrCentroOperativoCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsLlamadasActivo}"
+                            Content="{DynamicResource Loc_Calls}"
+                            Command="{Binding IrLlamadasCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsIncidenciasActivo}"
+                            Content="{DynamicResource Loc_Incidents}"
+                            Command="{Binding IrIncidenciasCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsAlarmasActivo}"
+                            Content="{DynamicResource Loc_Alarms}"
+                            Command="{Binding IrAlarmasCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsActivacionesActivo}"
+                            Content="{DynamicResource Loc_Activations}"
+                            Command="{Binding IrActivacionesCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsPatrullasActivo}"
+                            Content="{DynamicResource Loc_Patrols}"
+                            Command="{Binding IrPatrullasCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsCuadranteActivo}"
+                            Content="{DynamicResource Loc_Schedule}"
+                            Command="{Binding IrCuadranteCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsVehiculosActivo}"
+                            Content="{DynamicResource Loc_Vehicles}"
+                            Command="{Binding IrVehiculosCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsUrbanizacionesActivo}"
+                            Content="{DynamicResource Loc_Developments}"
+                            Command="{Binding IrUrbanizacionesCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsEmpleadosActivo}"
+                            Content="{DynamicResource Loc_Employees}"
+                            Command="{Binding IrEmpleadosCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsResidentesActivo}"
+                            Content="{DynamicResource Loc_Residents}"
+                            Command="{Binding IrResidentesCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsInformesActivo}"
+                            Content="{DynamicResource Loc_Reports}"
+                            Command="{Binding IrInformesCommand}"/>
+
+                    <Button Classes="MenuButton"
+                            Classes.Active="{Binding EsConfiguracionActivo}"
+                            Content="{DynamicResource Loc_Settings}"
+                            Command="{Binding IrConfiguracionCommand}"/>
+                </StackPanel>
+                </ScrollViewer>
+
+            </DockPanel>
+
+        </Border>
+
+        <!-- ZONA PRINCIPAL -->
+        <Grid Grid.Column="1"
+              Margin="24">
+
+            <Grid.RowDefinitions>
+                <RowDefinition Height="72"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- CABECERA SUPERIOR -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource SurfaceBrush}"
+                    CornerRadius="18"
+                    Padding="22,0"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1">
+
+                <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+
+                <StackPanel Grid.Column="0">
+
+                    <TextBlock Text="{Binding TituloActual}"
+                            FontSize="24"
+                            FontWeight="Bold"
+                            Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                    <TextBlock Text="{Binding SubtituloActual}"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextSecondaryBrush}"
+                            Margin="0,3,0,0"/>
+
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <TextBlock Text="{Binding UltimaActualizacion}" Classes="MutedText" HorizontalAlignment="Right"/>
+                    <TextBlock Text="Actualización automática cada 30 s" Classes="MutedText" FontSize="11" Margin="0,3,0,0"/>
+                </StackPanel>
+
+                </Grid>
+
+            </Border>
+
+            <!-- CONTENIDO CAMBIANTE -->
+            <ContentControl Grid.Row="1"
+                            Margin="0,24,0,0"
+                            Content="{Binding VistaActual}"/>
+
+        </Grid>
+
+        <!-- AVISOS EN TIEMPO REAL (WebSocket) -->
+        <ItemsControl Grid.Column="1"
+                      ItemsSource="{Binding Notificaciones}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Top"
+                      Width="380"
+                      Margin="0,92,36,0"
+                      ZIndex="100">
+
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="shellVm:NotificacionItem">
+
+                    <Border Background="{Binding Fondo}"
+                            BorderBrush="{Binding Borde}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            Padding="14"
+                            Margin="0,0,0,10"
+                            BoxShadow="0 6 22 0 #33000000">
+
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+
+                            <Border Grid.Column="0"
+                                    Width="40" Height="40"
+                                    CornerRadius="20"
+                                    Background="{Binding Acento}"
+                                    VerticalAlignment="Top"
+                                    Margin="0,0,12,0">
+                                <TextBlock Text="{Binding Icono}"
+                                           FontSize="20"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"/>
+                            </Border>
+
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding Titulo}"
+                                           Foreground="{Binding Texto}"
+                                           FontWeight="Bold"
+                                           FontSize="14"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Subtitulo}"
+                                           Foreground="{Binding Texto}"
+                                           FontSize="13"
+                                           Margin="0,2,0,0"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Detalle}"
+                                           Foreground="{Binding Texto}"
+                                           FontSize="12"
+                                           Margin="0,4,0,0"
+                                           TextWrapping="Wrap"
+                                           TextTrimming="None"/>
+                                <TextBlock Text="{Binding Hora}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           FontSize="11"
+                                           Margin="0,4,0,0"/>
+                            </StackPanel>
+
+                            <Button Grid.Column="2"
+                                    Content="✕"
+                                    Width="26" Height="26"
+                                    Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Foreground="{Binding Texto}"
+                                    FontWeight="Bold"
+                                    Cursor="Hand"
+                                    VerticalAlignment="Top"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    Command="{Binding $parent[ItemsControl].((shellVm:MainWindowViewModel)DataContext).CerrarNotificacionCommand}"
+                                    CommandParameter="{Binding}"/>
+
+                        </Grid>
+
+                    </Border>
+
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+
+        </ItemsControl>
+
+        <Border Grid.Column="0" Grid.ColumnSpan="2" Background="#990F172A" ZIndex="200"
+                IsVisible="{Binding MostrarHistorialNotificaciones}">
+            <Border Width="620" MaxHeight="680" Padding="22" CornerRadius="18"
+                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="Historial de avisos" Classes="SectionTitle" Margin="0"/>
+                            <TextBlock Text="Se conservan los 100 avisos más recientes" Classes="MutedText"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Limpiar" Classes="DangerButton"
+                                Command="{Binding LimpiarHistorialCommand}" Margin="0,0,10,0"/>
+                        <Button Grid.Column="2" Content="Cerrar" Classes="SecondaryButton"
+                                Command="{Binding CerrarHistorialCommand}"/>
+                    </Grid>
+                    <TextBlock Text="No hay avisos registrados." Classes="MutedText"
+                               IsVisible="{Binding !HayNotificacionesHistorial}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding HistorialNotificaciones}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="shellVm:NotificacionItem">
+                                    <Border Background="{Binding Fondo}" BorderBrush="{Binding Borde}" BorderThickness="1"
+                                            CornerRadius="12" Padding="12" Margin="0,0,0,8">
+                                        <Grid ColumnDefinitions="Auto,*">
+                                            <TextBlock Text="{Binding Icono}" Foreground="{Binding Acento}" FontSize="20" Margin="0,0,12,0"/>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding Titulo}" Foreground="{Binding Texto}" FontWeight="Bold"/>
+                                                <TextBlock Text="{Binding Detalle}" Foreground="{Binding Texto}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                <TextBlock Text="{Binding Hora}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,4,0,0"/>
+                                                <Button Content="Abrir elemento" Classes="SecondaryButton" Margin="0,8,0,0"
+                                                        HorizontalAlignment="Left" IsVisible="{Binding EsNavegable}"
+                                                        Command="{Binding $parent[ItemsControl].((shellVm:MainWindowViewModel)DataContext).AbrirNotificacionCommand}"
+                                                        CommandParameter="{Binding}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
+    </Grid>
+
+</Window>

@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - run: ./mvnw verify spotbugs:check
+        working-directory: backend
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "10.0.x" }
+      - run: dotnet restore frontend/centralita/centralita.csproj
+      - run: dotnet build frontend/centralita/centralita.csproj --no-restore
+      - run: dotnet test frontend/centralita.Tests/centralita.Tests.csproj
+      - run: dotnet test frontend/centralita.Shared.Tests/centralita.Shared.Tests.csproj
+      - run: dotnet test frontend/centralita.ApiClient.Tests/centralita.ApiClient.Tests.csproj
+      - run: dotnet test frontend/centralita.Web.Tests/centralita.Web.Tests.csproj -m:1
+
+  reports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            reports/requirements.txt
+            reports/requirements-dev.txt
+      - run: pip install -r reports/requirements.txt -r reports/requirements-dev.txt
+      - run: ruff check reports
+      - run: pytest
+
+  repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git diff --check
+      - run: docker compose config --no-interpolate
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t gessec-backend:ci backend
+      - run: docker build -t gessec-reports:ci reports
+      - run: docker build -t gessec-web:ci -f frontend/centralita.Web/Dockerfile frontend
+      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: gessec-backend:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: gessec-reports:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: gessec-web:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"

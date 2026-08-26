@@ -1,0 +1,476 @@
+<UserControl x:Class="centralita.Modules.Patrullas.Views.PatrullasView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:centralita.Modules.Patrullas.ViewModels"
+             xmlns:svc="using:centralita.Modules.Patrullas.Services"
+             xmlns:emp="using:centralita.Modules.Empleados.Services"
+             xmlns:core="using:centralita.Core.Models"
+             x:DataType="vm:PatrullasViewModel">
+
+    <UserControl.Styles>
+
+        <Style Selector="TextBlock.ColHeader">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#6B7280"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+
+        <Style Selector="ComboBox.FiltroCombo">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="150"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style Selector="ListBox.Lista &gt; ListBoxItem:selected Border.Fila">
+            <Setter Property="Background" Value="{DynamicResource SelectionBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SelectionBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
+
+        <Style Selector="Button.DangerButton">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Background" Value="{DynamicResource DangerSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style Selector="TextBlock.PatrolFieldLabel">
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+
+        <Style Selector="TextBox.PatrolInput">
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+
+        <Style Selector="ComboBox.PatrolInput">
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+
+        <Style Selector="CalendarDatePicker.PatrolInput">
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+
+    </UserControl.Styles>
+
+    <Grid Background="{DynamicResource AppBackgroundBrush}" MinWidth="640">
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- TARJETAS -->
+        <Grid Grid.Row="0" Height="100">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Classes="Card" Margin="0,0,16,16">
+                <StackPanel>
+                    <TextBlock Text="Total patrullas" Classes="MutedText"/>
+                    <TextBlock Text="{Binding TotalPatrullas}" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Classes="Card" Margin="0,0,16,16">
+                <StackPanel>
+                    <TextBlock Text="En servicio libres" Classes="MutedText"/>
+                    <TextBlock Text="{Binding TotalEnServicioLibre}" FontSize="32" FontWeight="Bold" Foreground="#10B981" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2" Classes="Card" Margin="0,0,16,16">
+                <StackPanel>
+                    <TextBlock Text="En servicio ocupadas" Classes="MutedText"/>
+                    <TextBlock Text="{Binding TotalEnServicioOcupado}" FontSize="32" FontWeight="Bold" Foreground="#F59E0B" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="3" Classes="Card" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Futuras" Classes="MutedText"/>
+                    <TextBlock Text="{Binding TotalFuturas}" FontSize="32" FontWeight="Bold" Foreground="#2563EB" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- BARRA DE HERRAMIENTAS -->
+        <Border Grid.Row="1" Classes="Card" Margin="0,0,0,16">
+            <Grid RowDefinitions="Auto,Auto">
+
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="Gestión de patrullas" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding TextoMostrando}" Classes="MutedText" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Nueva patrulla" Classes="PrimaryButton"
+                                Command="{Binding AbrirNuevaPatrullaCommand}" Margin="0,0,10,0"/>
+                        <Button Content="Consultar bajas" Classes="SecondaryButton" Command="{Binding AbrirBajasCommand}" IsVisible="{Binding EsAdmin}" Margin="0,0,10,0"/>
+                        <Button Content="Refrescar" Classes="SecondaryButton"
+                                Command="{Binding RefrescarCommand}"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                        <TextBlock Text="Turno" Classes="SmallLabel"/>
+                        <ComboBox ItemsSource="{Binding TurnosFiltro}" SelectedItem="{Binding TurnoFiltro}" Classes="FiltroCombo"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                        <TextBlock Text="Urbanización" Classes="SmallLabel"/>
+                        <ComboBox ItemsSource="{Binding UrbanizacionesFiltro}" SelectedItem="{Binding UrbanizacionFiltro}" Classes="FiltroCombo" MinWidth="190"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Margin="0,0,12,0">
+                        <TextBlock Text="Estado" Classes="SmallLabel"/>
+                        <ComboBox ItemsSource="{Binding EstadosFiltro}" SelectedItem="{Binding EstadoFiltro}" Classes="FiltroCombo" MinWidth="160"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Margin="0,0,12,0">
+                        <TextBlock Text="Buscar" Classes="SmallLabel"/>
+                        <TextBox Text="{Binding TextoBusqueda, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 PlaceholderText="Jefe, vehículo, urbanización..." Height="34" VerticalContentAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" VerticalAlignment="Bottom">
+                        <Button Content="Limpiar filtros" Classes="SecondaryButton" Command="{Binding LimpiarFiltrosCommand}"/>
+                    </StackPanel>
+                </Grid>
+
+            </Grid>
+        </Border>
+
+        <!-- CUERPO -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.7*" MinWidth="400"/>
+                <ColumnDefinition Width="1*" MinWidth="270"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LISTADO -->
+            <Border Grid.Column="0" Classes="Card" Margin="0,0,16,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Patrullas del día" Classes="SectionTitle"/>
+
+                    <Grid DockPanel.Dock="Top" Margin="11,0,11,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="55"/>
+                            <ColumnDefinition Width="*" MinWidth="120"/>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="85"/>
+                            <ColumnDefinition Width="165"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="ID"        Classes="ColHeader"/>
+                        <TextBlock Grid.Column="1" Text="Vigilante" Classes="ColHeader"/>
+                        <TextBlock Grid.Column="2" Text="Vehículo"  Classes="ColHeader"/>
+                        <TextBlock Grid.Column="3" Text="Turno"     Classes="ColHeader"/>
+                        <TextBlock Grid.Column="4" Text="Estado"    Classes="ColHeader"/>
+                    </Grid>
+
+                    <!-- PAGINACIÓN -->
+                    <Border DockPanel.Dock="Bottom" IsVisible="{Binding MostrarPaginacion}" Margin="0,10,0,0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button Content="← Anterior" Classes="SecondaryButton" Command="{Binding PaginaAnteriorCommand}" Margin="0,0,10,0"/>
+                            <TextBlock Text="{Binding TextoPaginacion}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#4B5563"/>
+                            <Button Content="Siguiente →" Classes="SecondaryButton" Command="{Binding PaginaSiguienteCommand}" Margin="10,0,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <ListBox ItemsSource="{Binding PatrullasFiltradas}"
+                             SelectedItem="{Binding Seleccionada}"
+                             Classes="Lista" Background="Transparent" BorderThickness="0" Padding="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PatrullaItem">
+                                <Border Classes="Fila" Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="55"/>
+                                            <ColumnDefinition Width="*" MinWidth="120"/>
+                                            <ColumnDefinition Width="110"/>
+                                            <ColumnDefinition Width="85"/>
+                                            <ColumnDefinition Width="165"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0" Text="{Binding Id}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Vigilante}" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Vehiculo}" Foreground="#2563EB" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding Turno}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+
+                                        <Border Grid.Column="4" Background="{Binding EstadoBg}" BorderBrush="{Binding EstadoBorde}" BorderThickness="1"
+                                                CornerRadius="12" Padding="10,4" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Estado}" Foreground="{Binding EstadoFg}" FontWeight="SemiBold" FontSize="12"/>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- DETALLE -->
+            <Border Grid.Column="1" Classes="Card">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Detalle de la patrulla" Classes="SectionTitle"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel IsVisible="{Binding HaySeleccion}">
+
+                            <Border Background="{DynamicResource DetailHeaderSurfaceBrush}" BorderBrush="{DynamicResource DetailHeaderBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="18" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Seleccionada.Codigo}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource DetailHeaderTitleBrush}"/>
+                                    <TextBlock Text="{Binding Seleccionada.Vigilante}" Foreground="{DynamicResource DetailHeaderSubtitleBrush}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Grid Margin="0,0,0,14" ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Vehículo:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Seleccionada.MarcaModelo}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Matrícula:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Seleccionada.Vehiculo}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Turno:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Seleccionada.TurnoVisual}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Urbanización:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Seleccionada.Urbanizacion}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Fecha:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Seleccionada.Fecha}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Ubicación:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Seleccionada.Ubicacion}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="Incidencia:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Seleccionada.IncidenciaActual}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="Estado:" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding Seleccionada.Estado}" Foreground="{Binding Seleccionada.EstadoFg}" FontWeight="Bold"/>
+                            </Grid>
+
+                            <TextBlock Text="Componentes de la patrulla" Classes="SmallLabel"
+                                       IsVisible="{Binding Seleccionada.TieneComponentes}"/>
+                            <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="12"
+                                    Padding="10" Margin="0,5,0,16" IsVisible="{Binding Seleccionada.TieneComponentes}">
+                                <ItemsControl ItemsSource="{Binding Seleccionada.Componentes}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:MiembroPatrulla">
+                                            <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                                                <TextBlock Grid.Column="0" Text="{Binding Nombre}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                                                <Border Grid.Column="1" Background="{Binding RolBg}" BorderBrush="{Binding RolBorde}" BorderThickness="1"
+                                                        CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Rol}" Foreground="{Binding RolFg}" FontWeight="SemiBold" FontSize="11"/>
+                                                </Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+
+                            <TextBlock Text="Kilometraje del turno" Classes="SmallLabel"/>
+                            <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,5,0,16">
+                                <Grid ColumnDefinitions="*,*,*">
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Inicio" Classes="SmallLabel"/>
+                                        <TextBlock Text="{Binding Seleccionada.KmInicioVisual}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Fin" Classes="SmallLabel"/>
+                                        <TextBlock Text="{Binding Seleccionada.KmFinVisual}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Recorrido" Classes="SmallLabel"/>
+                                        <TextBlock Text="{Binding Seleccionada.KmRecorridoVisual}" Foreground="#2563EB" FontWeight="Bold" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Background="{DynamicResource SurfaceSecondaryBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                                <StackPanel>
+                                    <TextBlock Text="Acciones" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+                                    <Button Content="Dar de baja" Classes="DangerButton" HorizontalAlignment="Stretch"
+                                            Command="{Binding PedirBorradoCommand}" IsVisible="{Binding EsAdmin}"/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+        </Grid>
+
+        <!-- MENSAJE TEMPORAL -->
+        <Border Grid.Row="0" Grid.RowSpan="3" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Background="{DynamicResource SurfaceBrush}" BorderBrush="#2563EB" BorderThickness="1" CornerRadius="14"
+                Padding="16,12" Margin="0,0,18,18" MinWidth="280" MaxWidth="520"
+                BoxShadow="0 4 18 0 #22000000" IsVisible="{Binding MensajeAccionVisible}">
+            <TextBlock Text="{Binding MensajeAccion}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- POP-UP: CONFIRMAR BAJA DE PATRULLA -->
+        <Border Grid.Row="0" Grid.RowSpan="3" Background="#80111827" IsVisible="{Binding MostrarConfirmacionBorrado}">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="400"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #33000000">
+                <StackPanel>
+                    <TextBlock Text="Dar de baja la patrulla" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="{Binding TextoConfirmacionBorrado}"
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <TextBlock Text="Motivo" FontWeight="Bold" Margin="0,14,0,5"/>
+                    <TextBox Text="{Binding MotivoBaja}" MaxLength="500" AcceptsReturn="True" MinHeight="70"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                        <Button Content="Cancelar" Classes="SecondaryButton" Command="{Binding CancelarBorradoCommand}" Margin="0,0,10,0"/>
+                        <Button Content="Dar de baja" Classes="DangerButton" Command="{Binding ConfirmarBorradoCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- OVERLAY: NUEVA PATRULLA -->
+        <Border Grid.Row="0" Grid.RowSpan="3"
+                Background="#80111827"
+                IsVisible="{Binding MostrarFormularioNuevaPatrulla}">
+
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="820" MaxHeight="780"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" BoxShadow="0 10 40 0 #33000000">
+
+                <DockPanel>
+
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                        <TextBlock Text="Nueva patrulla" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="Defina el turno y asigne los recursos disponibles" Classes="MutedText" Margin="0,4,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                        <Button Content="Cancelar" Classes="SecondaryButton"
+                                Command="{Binding CancelarNuevaPatrullaCommand}" Margin="0,0,10,0"/>
+                        <Button Content="Crear patrulla" Classes="PrimaryButton"
+                                Command="{Binding GuardarNuevaPatrullaCommand}"/>
+                    </StackPanel>
+
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource SurfaceBrush}" BorderBrush="#B91C1C" BorderThickness="1"
+                            CornerRadius="10" Padding="12,8" Margin="0,14,0,0"
+                            IsVisible="{Binding MensajeNuevaPatrullaVisible}">
+                        <TextBlock Text="{Binding MensajeNuevaPatrulla}" Foreground="#B91C1C"
+                                   FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+
+                            <Border Classes="Card" Padding="18" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="1. Turno" FontSize="17" FontWeight="Bold"/>
+                                    <TextBlock Text="La fecha y el tipo determinan qué vehículos y vigilantes están disponibles."
+                                               Classes="MutedText" Margin="0,3,0,12"/>
+                                    <Grid ColumnDefinitions="*,16,*">
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Fecha" Classes="SmallLabel PatrolFieldLabel"/>
+                                            <CalendarDatePicker SelectedDate="{Binding FechaTurnoNueva}" DisplayDateStart="{Binding FechaMinimaTurno}"
+                                                                Classes="PatrolInput" HorizontalAlignment="Stretch" Height="38"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Tipo y franja" Classes="SmallLabel PatrolFieldLabel"/>
+                                            <ComboBox ItemsSource="{Binding TiposTurnoNueva}" SelectedItem="{Binding TipoTurnoNuevaSeleccionado}"
+                                                      Classes="PatrolInput" HorizontalAlignment="Stretch" Height="38">
+                                                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:TipoTurnoOpcion"><TextBlock Text="{Binding Etiqueta}"/></DataTemplate></ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="Card" Padding="18" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="2. Vehículo y urbanización" FontSize="17" FontWeight="Bold" Margin="0,0,0,12"/>
+                                    <Grid ColumnDefinitions="*,12,*">
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Buscar vehículo" Classes="SmallLabel PatrolFieldLabel"/>
+                                            <Grid ColumnDefinitions="*,38">
+                                                <TextBox Classes="PatrolInput" Text="{Binding BusquedaVehiculo, UpdateSourceTrigger=PropertyChanged}"
+                                                         PlaceholderText="Matrícula, marca o modelo" Height="38"/>
+                                                <Button Grid.Column="1" Content="⌄" Classes="SecondaryButton" Command="{Binding AlternarVehiculosCommand}"
+                                                        Width="38" Height="38" Padding="0" Margin="-1,0,0,4"/>
+                                            </Grid>
+                                            <Border IsVisible="{Binding ResultadosVehiculoVisibles}" Classes="Card" Padding="6" Margin="0,4,0,0" MaxHeight="150">
+                                                <ScrollViewer><ItemsControl ItemsSource="{Binding VehiculosFiltrados}"><ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="svc:VehiculoDto"><Button Classes="SecondaryButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                        Command="{Binding $parent[UserControl].DataContext.SeleccionarVehiculoCommand}" CommandParameter="{Binding}" Margin="0,0,0,4"><TextBlock Text="{Binding Etiqueta}"/></Button></DataTemplate>
+                                                </ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Urbanización" Classes="SmallLabel PatrolFieldLabel"/>
+                                            <ComboBox ItemsSource="{Binding UrbanizacionesNueva}" SelectedItem="{Binding UrbanizacionNuevaSeleccionada}"
+                                                      Classes="PatrolInput" HorizontalAlignment="Stretch" Height="38">
+                                                <ComboBox.ItemTemplate><DataTemplate x:DataType="core:UrbanizacionReferenciaDto"><TextBlock Text="{Binding Nombre}"/></DataTemplate></ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="{Binding TextoDisponibilidad}" Classes="MutedText" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="Card" Padding="18">
+                                <StackPanel>
+                                    <TextBlock Text="3. Equipo" FontSize="17" FontWeight="Bold" Margin="0,0,0,12"/>
+                                    <TextBlock Text="Buscar vigilante jefe" Classes="SmallLabel PatrolFieldLabel"/>
+                                    <Grid ColumnDefinitions="*,38">
+                                        <TextBox Classes="PatrolInput" Text="{Binding BusquedaJefe, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Nombre, apellidos, DNI o NIE" Height="38"/>
+                                        <Button Grid.Column="1" Content="⌄" Classes="SecondaryButton" Command="{Binding AlternarJefesCommand}" Width="38" Height="38" Padding="0" Margin="-1,0,0,4"/>
+                                    </Grid>
+                                    <Border IsVisible="{Binding ResultadosJefeVisibles}" Classes="Card" Padding="6" Margin="0,4,0,10" MaxHeight="140">
+                                        <ScrollViewer><ItemsControl ItemsSource="{Binding JefesFiltrados}"><ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="emp:EmpleadoDto"><Button Classes="SecondaryButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Command="{Binding $parent[UserControl].DataContext.SeleccionarJefeCommand}" CommandParameter="{Binding}" Margin="0,0,0,4"><TextBlock><Run Text="{Binding Nombre}"/><Run Text=" "/><Run Text="{Binding Apellidos}"/><Run Text=" · "/><Run Text="{Binding Nif}"/></TextBlock></Button></DataTemplate>
+                                        </ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+                                    </Border>
+                                    <TextBlock Text="Añadir vigilante" Classes="SmallLabel PatrolFieldLabel" Margin="0,12,0,6"/>
+                                    <Grid ColumnDefinitions="*,38">
+                                        <TextBox Classes="PatrolInput" Text="{Binding BusquedaVigilante, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Nombre, apellidos, DNI o NIE" Height="38"/>
+                                        <Button Grid.Column="1" Content="⌄" Classes="SecondaryButton" Command="{Binding AlternarVigilantesCommand}" Width="38" Height="38" Padding="0" Margin="-1,0,0,4"/>
+                                    </Grid>
+                                    <Border IsVisible="{Binding ResultadosVigilanteVisibles}" Classes="Card" Padding="6" Margin="0,4,0,8" MaxHeight="140">
+                                        <ScrollViewer><ItemsControl ItemsSource="{Binding VigilantesFiltrados}"><ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="emp:EmpleadoDto"><Button Classes="SecondaryButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Command="{Binding $parent[UserControl].DataContext.AnadirVigilanteCommand}" CommandParameter="{Binding}" Margin="0,0,0,4"><TextBlock><Run Text="{Binding Nombre}"/><Run Text=" "/><Run Text="{Binding Apellidos}"/><Run Text=" · "/><Run Text="{Binding Nif}"/></TextBlock></Button></DataTemplate>
+                                        </ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+                                    </Border>
+                                    <TextBlock Text="No hay vigilantes adicionales seleccionados." Classes="MutedText" IsVisible="{Binding NoHayVigilantesSeleccionados}" Margin="0,8,0,0"/>
+                                    <ItemsControl ItemsSource="{Binding VigilantesSeleccionados}" Margin="0,8,0,0">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:VigilanteSeleccionadoItem">
+                                            <Border Background="{DynamicResource SelectionBackgroundBrush}" BorderBrush="{DynamicResource SelectionBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="10,5" Margin="0,0,8,8">
+                                                <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="{Binding Etiqueta}" VerticalAlignment="Center"/><Button Content="×" Command="{Binding QuitarCommand}"
+                                                    Padding="0" MinWidth="24" Width="24" Height="24" FontSize="15" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/></StackPanel>
+                                            </Border>
+                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+
+                </DockPanel>
+            </Border>
+        </Border>
+
+        <Border Grid.RowSpan="3" Background="#80111827" IsVisible="{Binding MostrarBajas}"><Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="24" Width="620" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"><DockPanel><Button DockPanel.Dock="Bottom" Content="Cerrar" Classes="SecondaryButton" Command="{Binding CerrarBajasCommand}" Margin="0,16,0,0"/><TextBlock DockPanel.Dock="Top" Text="Patrullas dadas de baja" FontSize="22" FontWeight="Bold" Margin="0,0,0,16"/><ScrollViewer><ItemsControl ItemsSource="{Binding RegistrosBaja}"><ItemsControl.ItemTemplate><DataTemplate><Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8"><StackPanel><TextBlock Text="{Binding Titulo}" FontWeight="Bold"/><TextBlock Text="{Binding Detalle}" Classes="MutedText"/></StackPanel><Button Grid.Column="1" Content="Reactivar" Classes="PrimaryButton" Command="{Binding ReactivarCommand}"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></DockPanel></Border></Border>
+    </Grid>
+
+</UserControl>

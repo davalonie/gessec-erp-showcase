@@ -1,0 +1,211 @@
+@page "/empleados"
+@attribute [Authorize(Policy = "Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.EmpleadosApiClient Api
+@inject NavigationManager Navigation
+@inject TimeProvider Time
+@inject TimeZoneInfo Zone
+
+<PageTitle>Empleados</PageTitle><h1>Empleados</h1>
+<form @onsubmit="SearchAsync"><label>Buscar <input @bind="search" /></label>
+<label>Tipo <select @bind="type"><option value="">Todos</option><option>OPERADOR</option><option>JEFE_DE_SEGURIDAD</option><option>RRHH</option><option>VIGILANTE</option></select></label>
+<button type="submit">Buscar</button></form>
+<button @onclick="OpenEmployeeForm">Nuevo empleado</button>
+<button class="button-secondary" disabled="@loadingExpiring" @onclick="OpenExpiringQualificationsAsync">
+    @(loadingExpiring ? "Revisando…" : "Revisar habilitaciones")
+</button>
+<AuthorizeView Roles="ROLE_ADMIN"><Authorized>
+    <button class="button-secondary" @onclick="ToggleInactiveAsync">@(showInactive ? "Ocultar bajas" : "Consultar bajas")</button>
+</Authorized></AuthorizeView>
+@if(showInactive)
+{
+    <section><h2>Empleados dados de baja</h2>
+    @if(inactive.Count==0){<p>No hay empleados dados de baja.</p>}else{<table><thead><tr><th>NIF</th><th>Empleado</th><th>Tipo</th><th></th></tr></thead><tbody>
+    @foreach(var item in inactive){<tr><td>@item.Nif</td><td>@item.Nombre @item.Apellidos</td><td>@StatusBadge.Humanize(item.TipoEmpleado)</td><td><button disabled="@saving" @onclick="()=>ReactivateAsync(item.Id)">Reactivar</button></td></tr>}
+    </tbody></table>}</section>
+}
+@if (showEmployeeForm)
+{
+    <DialogModal Title="Nuevo empleado" OnClose="CloseEmployeeForm"><div class="form-grid">
+        <label>NIF <input @bind="employee.Nif" /></label><label>Nombre <input @bind="employee.Nombre" /></label>
+        <label>Apellidos <input @bind="employee.Apellidos" /></label><label>Teléfono <input @bind="employee.Telefono" /></label>
+        <label>Domicilio <input @bind="employee.Domicilio" /></label><label>Tipo <select @bind="employee.TipoEmpleado"><option>OPERADOR</option><option>JEFE_DE_SEGURIDAD</option><option>RRHH</option><option>VIGILANTE</option></select></label>
+        </div>
+        <AuthorizeView Roles="ROLE_ADMIN"><Authorized>
+            <section class="optional-form-section"><label class="choice-item"><input type="checkbox" @bind="createAccountWithEmployee" /> Crear también una cuenta de acceso <span class="muted">(opcional)</span></label>
+            @if(createAccountWithEmployee){<div class="form-grid"><label>Usuario <input maxlength="30" autocomplete="off" @bind="newAccount.Username" /></label><label>Rol de la cuenta <input value="@AccountRoleLabel" disabled /></label><label>Contraseña <input type="password" minlength="8" maxlength="72" autocomplete="new-password" @bind="newAccount.Password" /></label><label>Repetir contraseña <input type="password" minlength="8" maxlength="72" autocomplete="new-password" @bind="accountPasswordConfirmation" /></label></div><p class="muted">El rol se asigna automáticamente según el tipo de empleado. La contraseña debe tener entre 8 y 72 caracteres.</p>}
+            </section>
+        </Authorized></AuthorizeView>
+        @if(employeeFormError is not null){<p class="field-error" role="alert">@employeeFormError</p>}
+        <div class="modal-actions"><button disabled="@saving" @onclick="CreateEmployeeAsync">@(saving?"Creando…":"Crear empleado")</button><button class="button-secondary" disabled="@saving" @onclick="CloseEmployeeForm">Cancelar</button></div>
+    </DialogModal>
+}
+@if (error is not null) { <p role="alert">@error</p> }
+@if (showExpiringQualifications)
+{
+    <DialogModal Title="Habilitaciones próximas a caducar" OnClose="CloseExpiringQualifications">
+        <p class="muted">Caducan hoy o durante los próximos 30 días.</p>
+        @if (expiringQualifications.Count == 0)
+        {
+            <p>No hay habilitaciones próximas a caducar.</p>
+        }
+        else
+        {
+            <table>
+                <thead><tr><th>Empleado</th><th>NIF</th><th>Categoría</th><th>Caducidad</th></tr></thead>
+                <tbody>
+                @foreach (var item in expiringQualifications)
+                {
+                    <tr>
+                        <td>@item.Empleado?.Nombre @item.Empleado?.Apellidos</td>
+                        <td>@item.Empleado?.Nif</td>
+                        <td>@item.CategoriaProfesional</td>
+                        <td>@FormatDate(item.FechaCaducidad)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+        <div class="modal-actions"><button class="button-secondary" @onclick="CloseExpiringQualifications">Cerrar</button></div>
+    </DialogModal>
+}
+@if (loading) { <p>Cargando…</p> }
+else
+{
+    <p>@result.Estadisticas.Activos activos · @result.Estadisticas.Ausencias ausencias · @result.Estadisticas.ConCuenta con cuenta</p>
+    <table><thead><tr><th>Empleado</th><th>Tipo</th><th>Situación</th><th>Cuenta</th><th></th></tr></thead><tbody>
+    @foreach (var item in result.Content)
+    { <tr><td>@item.Nombre @item.Apellidos<br />@item.Nif</td><td>@StatusBadge.Humanize(item.TipoEmpleado)</td><td><StatusBadge Value="@(item.Situacion ?? "EN_ACTIVO")" /></td>
+        <td>@(item.Username ?? "Sin cuenta")</td><td><button @onclick="() => SelectAsync(item)">Gestionar</button>
+            <AuthorizeView Roles="ROLE_ADMIN"><Authorized><button class="button-danger" disabled="@saving" @onclick="() => pendingDeactivation = item">Dar de baja</button></Authorized></AuthorizeView>
+        </td></tr> }
+    </tbody></table>
+    <Pagination CurrentPage="currentPage" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />
+}
+@if (selected is not null)
+{
+    <DialogModal Title="@($"{selected.Nombre} {selected.Apellidos}")" OnClose="@(() => selected = null)">
+        <h3>Disponibilidad</h3><ul>@foreach (var item in detail.Disponibilidades) { <li>@item.TipoDisponibilidad: @item.FechaInicio – @(item.FechaFin ?? "actual")
+            @if (item.FechaFin is null) { <button disabled="@saving" @onclick="() => FinishAvailabilityAsync(item.Id)">Finalizar hoy</button> }</li> }</ul>
+        <label>Tipo <select @bind="availability.TipoDisponibilidad"><option>VACACIONES</option><option>BAJA_MEDICA</option><option>PERMISO</option><option>EXCEDENCIA</option></select></label>
+        <label>Inicio <DatePicker @bind-Value="availability.FechaInicio" /></label><label>Fin <DatePicker @bind-Value="availability.FechaFin" /></label>
+        <button disabled="@saving" @onclick="CreateAvailabilityAsync">Registrar ausencia</button>
+        @if (selected.TipoEmpleado == "VIGILANTE")
+        {
+            <h3>Habilitaciones</h3><ul>@foreach (var item in detail.Habilitaciones) { <li>@item.CategoriaProfesional · @item.FechaCaducidad</li> }</ul>
+            <label>Categoría <input @bind="qualification.CategoriaProfesional" /></label><label>Obtención <DatePicker @bind-Value="qualification.FechaObtencion" /></label>
+            <label>Caducidad <DatePicker @bind-Value="qualification.FechaCaducidad" /></label><button disabled="@saving" @onclick="CreateQualificationAsync">Registrar habilitación</button>
+        }
+        <AuthorizeView Roles="ROLE_ADMIN"><Authorized>
+            <h3>Cuenta</h3><label>Usuario <input @bind="account.Username" /></label><label>Contraseña <input type="password" @bind="account.Password" /></label>
+            <label>Rol <select @bind="account.Authority"><option>ROLE_OPERADOR</option><option>ROLE_ADMIN</option><option>ROLE_RRHH</option><option>ROLE_JEFE_SEGURIDAD</option><option>ROLE_VIGILANTE</option></select></label>
+            @if (selected.CuentaId is null) { <button disabled="@saving" @onclick="CreateAccountAsync">Crear cuenta</button> }
+            else { <button disabled="@saving" @onclick="UpdateAccountAsync">Guardar cuenta</button><button disabled="@saving" @onclick="ToggleAccountAsync">@(selected.CuentaActiva == true ? "Desactivar" : "Activar")</button> }
+            @if(accountFeedback is not null){<p class="operation-feedback" role="status">@accountFeedback</p>}
+        </Authorized></AuthorizeView>
+        @if(detailError is not null){<p class="field-error" role="alert">@detailError</p>}
+        <div class="modal-actions"><button class="button-secondary" @onclick="() => selected = null">Cerrar</button></div>
+    </DialogModal>
+}
+<DeactivationDialog Visible="@(pendingDeactivation is not null)" Working="saving" Error="@deactivationError" Message="@($"{pendingDeactivation?.Nombre} {pendingDeactivation?.Apellidos} dejará de estar disponible y conservará su historial.")" OnConfirm="DeactivateAsync" OnCancel="CancelDeactivation" />
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private Centralita.Shared.Empleados.EmpleadoListadoResponse result = new();
+    private Centralita.Shared.Empleados.EmpleadoListadoDto? selected;
+    private Centralita.Shared.Empleados.EmpleadoListadoDto? pendingDeactivation;
+    private Centralita.Shared.Empleados.EmpleadoDetalleDto detail = new();
+    private Centralita.Shared.Empleados.EmpleadoCreateRequest employee = new() { TipoEmpleado = "OPERADOR" };
+    private List<Centralita.Shared.Empleados.EmpleadoDto> inactive = [];
+    private Centralita.Shared.Empleados.DisponibilidadCreateRequest availability = new() { TipoDisponibilidad = "VACACIONES", Aprobada = true };
+    private Centralita.Shared.Empleados.HabilitacionCreateRequest qualification = new();
+    private List<Centralita.Shared.Empleados.HabilitacionDto> expiringQualifications = [];
+    private Centralita.Shared.Empleados.CuentaCreateRequest account = new() { Authority = "ROLE_OPERADOR" };
+    private Centralita.Shared.Empleados.CuentaCreateRequest newAccount = new() { Authority = "ROLE_OPERADOR" };
+    private string search = string.Empty, type = string.Empty;
+    private string accountPasswordConfirmation=string.Empty;
+    private string? error,employeeFormError,accountFeedback,detailError,deactivationError;
+    private int currentPage;
+    private bool loading, saving, showEmployeeForm,createAccountWithEmployee,showInactive;
+    private bool loadingExpiring, showExpiringQualifications;
+    private bool EmployeeValid => !string.IsNullOrWhiteSpace(employee.Nif) && !string.IsNullOrWhiteSpace(employee.Nombre) && !string.IsNullOrWhiteSpace(employee.Apellidos) && !string.IsNullOrWhiteSpace(employee.Telefono) && !string.IsNullOrWhiteSpace(employee.Domicilio);
+    private string AccountRole=>employee.TipoEmpleado switch{"JEFE_DE_SEGURIDAD"=>"ROLE_JEFE_SEGURIDAD","RRHH"=>"ROLE_RRHH","VIGILANTE"=>"ROLE_VIGILANTE",_=>"ROLE_OPERADOR"};
+    private string AccountRoleLabel=>employee.TipoEmpleado switch{"JEFE_DE_SEGURIDAD"=>"Jefe de seguridad","RRHH"=>"RRHH","VIGILANTE"=>"Vigilante",_=>"Operador"};
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task SearchAsync() { currentPage = 0; await LoadAsync(); }
+    private async Task GoToPageAsync(int value) { currentPage = value; await LoadAsync(); }
+    private async Task LoadAsync() { loading = true; error = null; try { result = await Api.GetListAsync(currentPage, 20, search, type, lifetime.Token); } catch (Centralita.ApiClient.ApiException ex) { Handle(ex); } finally { loading = false; } }
+    private async Task SelectAsync(Centralita.Shared.Empleados.EmpleadoListadoDto value)
+    {
+        selected = value; accountFeedback = detailError = null; availability = new() { EmpleadoId = value.Id, TipoDisponibilidad = "VACACIONES", Aprobada = true };
+        qualification = new() { EmpleadoId = value.Id };
+        account = new() { EmpleadoId = value.Id, Username = value.Username ?? string.Empty, Authority = value.Authority ?? "ROLE_OPERADOR" };
+        try { detail = await Api.GetDetailAsync(value.Id, lifetime.Token) ?? new(); }
+        catch (Centralita.ApiClient.ApiException ex) { if ((int)ex.Problem.Status == 401) Handle(ex); else detailError = ex.Message; }
+    }
+    private void OpenEmployeeForm(){employee=new(){TipoEmpleado="OPERADOR"};newAccount=new(){Authority="ROLE_OPERADOR"};accountPasswordConfirmation=string.Empty;createAccountWithEmployee=false;employeeFormError=null;showEmployeeForm=true;}
+    private void CloseEmployeeForm(){showEmployeeForm=false;employeeFormError=null;}
+    private async Task CreateEmployeeAsync()
+    {
+        if(!EmployeeValid){employeeFormError="Completa todos los datos obligatorios del empleado.";return;}
+        if(!Centralita.Shared.Validation.SpanishIdentityValidator.IsValidDniOrNie(employee.Nif)){employeeFormError="Introduce un DNI o NIE válido, incluida su letra de control.";return;}
+        if(createAccountWithEmployee)
+        {
+            if(string.IsNullOrWhiteSpace(newAccount.Username)){employeeFormError="Introduce el nombre de usuario de la cuenta.";return;}
+            if(newAccount.Password.Length<8||newAccount.Password.Length>72){employeeFormError="La contraseña debe tener entre 8 y 72 caracteres.";return;}
+            if(!string.Equals(newAccount.Password,accountPasswordConfirmation,StringComparison.Ordinal)){employeeFormError="Las contraseñas no coinciden.";return;}
+        }
+        employeeFormError=null;
+        newAccount.Authority=AccountRole;
+        await MutateAsync(async()=>{Centralita.Shared.Empleados.EmpleadoDto? created=await Api.CreateEmployeeAsync(employee,Key("employee"),lifetime.Token);if(created is null)return;if(createAccountWithEmployee){newAccount.EmpleadoId=created.Id;await Api.CreateAccountAsync(newAccount,Key("account"),lifetime.Token);}CloseEmployeeForm();await LoadAsync();},value=>employeeFormError=value);
+    }
+    private async Task CreateAvailabilityAsync() => await MutateAsync(async () => { await Api.CreateAvailabilityAsync(availability, Key("availability"), lifetime.Token); await RefreshSelectedAsync(); await LoadAsync(); },value=>detailError=value);
+    private async Task FinishAvailabilityAsync(long id) => await MutateAsync(async () => { string today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Time.GetUtcNow(), Zone).DateTime).ToString("yyyy-MM-dd"); await Api.FinishAvailabilityAsync(id, today, Key("availability-end"), lifetime.Token); await RefreshSelectedAsync(); await LoadAsync(); },value=>detailError=value);
+    private async Task CreateQualificationAsync() => await MutateAsync(async () => { await Api.CreateQualificationAsync(qualification, Key("qualification"), lifetime.Token); await RefreshSelectedAsync(); },value=>detailError=value);
+    private async Task CreateAccountAsync() => await MutateAsync(async () => { await Api.CreateAccountAsync(account, Key("account"), lifetime.Token); await LoadAsync(); },value=>detailError=value);
+    private async Task UpdateAccountAsync() => await MutateAsync(async () =>
+    {
+        if (selected?.CuentaId is not long id) return;
+        await Api.UpdateAccountAsync(id, new() { Username = account.Username, Password = string.IsNullOrWhiteSpace(account.Password) ? null : account.Password, Authority = account.Authority }, Key("account-update"), lifetime.Token); await LoadAsync();
+    },value=>detailError=value);
+    private async Task ToggleAccountAsync() => await MutateAsync(async () =>
+    {
+        if (selected?.CuentaId is not long id) return;
+        bool activate = selected.CuentaActiva != true;
+        await Api.UpdateAccountAsync(id, new() { Activa = activate }, Key("account-state"), lifetime.Token);
+        selected.CuentaActiva = activate;
+        accountFeedback = activate ? "Cuenta activada correctamente." : "Cuenta desactivada correctamente.";
+        await LoadAsync();
+    },value=>detailError=value);
+    private async Task DeactivateAsync(string reason)
+    {
+        if(pendingDeactivation is null)return;long id=pendingDeactivation.Id;
+        await MutateAsync(async()=>{await Api.DeactivateAsync(id,reason,Key("employee-deactivate"),lifetime.Token);selected=null;pendingDeactivation=null;await LoadAsync();},value=>deactivationError=value);
+    }
+    private async Task ToggleInactiveAsync(){showInactive=!showInactive;if(showInactive)await LoadInactiveAsync();}
+    private async Task OpenExpiringQualificationsAsync()
+    {
+        if (loadingExpiring) return;
+        loadingExpiring = true;
+        error = null;
+        try
+        {
+            expiringQualifications = await Api.GetExpiringQualificationsAsync(30, lifetime.Token);
+            showExpiringQualifications = true;
+        }
+        catch (Centralita.ApiClient.ApiException ex) { Handle(ex); }
+        finally { loadingExpiring = false; }
+    }
+    private void CloseExpiringQualifications() => showExpiringQualifications = false;
+    private static string FormatDate(string? iso) =>
+        DateOnly.TryParse(iso, out DateOnly date) ? date.ToString("dd/MM/yyyy") : "-";
+    private async Task LoadInactiveAsync(){try{inactive=await Api.GetInactiveAsync(lifetime.Token);}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}}
+    private async Task ReactivateAsync(long id)=>await MutateAsync(async()=>{await Api.ReactivateAsync(id,Key("employee-reactivate"),lifetime.Token);await Task.WhenAll(LoadAsync(),LoadInactiveAsync());});
+    private async Task RefreshSelectedAsync() { if (selected is not null) detail = await Api.GetDetailAsync(selected.Id, lifetime.Token) ?? new(); }
+    private async Task MutateAsync(Func<Task> action,Action<string?>? setError=null) { if (saving) return; saving = true; if(setError is null)error=null;else setError(null); try { await action(); } catch (Centralita.ApiClient.ApiException ex) { if((int)ex.Problem.Status==401)Navigation.NavigateTo("/session-expired",true);else if(setError is null)error=ex.Message;else setError(ex.Message); } catch(Exception){if(setError is null)error="No se pudo completar la operación.";else setError("No se pudo completar la operación. Inténtalo de nuevo.");} finally { saving = false; } }
+    private void CancelDeactivation(){pendingDeactivation=null;deactivationError=null;}
+    private void Handle(Centralita.ApiClient.ApiException ex) { if ((int)ex.Problem.Status == 401) Navigation.NavigateTo("/session-expired", true); else error = ex.Message; }
+    private static string Key(string operation) => $"web-{operation}-{Guid.NewGuid():N}";
+    public ValueTask DisposeAsync() { lifetime.Cancel(); lifetime.Dispose(); return ValueTask.CompletedTask; }
+}

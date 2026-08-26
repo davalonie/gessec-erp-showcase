@@ -1,0 +1,148 @@
+@page "/patrullas"
+@attribute [Authorize(Policy = "Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.PatrullasApiClient Api
+@inject Centralita.ApiClient.VehiculosApiClient VehiclesApi
+@inject Centralita.ApiClient.UrbanizacionesApiClient UrbanizationsApi
+@inject Centralita.ApiClient.EmpleadosApiClient EmployeesApi
+@inject NavigationManager Navigation
+@inject TimeProvider Time
+@inject TimeZoneInfo Zone
+
+<PageTitle>Patrullas</PageTitle><h1>Patrullas</h1>
+<form @onsubmit="SearchAsync"><label>Buscar <input @bind="search" /></label><label>Turno <select @bind="shiftFilter"><option value="">Todos</option><option value="MADRUGADA">Madrugada</option><option value="MANANA">Mañana</option><option value="TARDE">Tarde</option><option value="NOCHE">Noche</option></select></label>
+<label>Estado <select @bind="stateFilter"><option value="">Todos</option><option>En servicio libre</option><option>En servicio ocupado</option><option>Futuro</option><option>Caducado</option></select></label><button>Buscar</button></form>
+<button @onclick="OpenCreateAsync">Nueva patrulla</button>
+<AuthorizeView Roles="ROLE_ADMIN"><Authorized>
+    <button class="button-secondary" @onclick="ToggleInactiveAsync">@(showInactive ? "Ocultar bajas" : "Consultar bajas")</button>
+</Authorized></AuthorizeView>
+@if(showInactive)
+{
+    <section><h2>Patrullas dadas de baja</h2>
+    @if(inactive.Count==0){<p>No hay patrullas dadas de baja.</p>}else{<table><thead><tr><th>ID</th><th>Vehículo</th><th>Turno</th><th>Urbanización</th><th>Equipo</th><th></th></tr></thead><tbody>
+    @foreach(var item in inactive){<tr><td>@item.Id</td><td>@item.Vehiculo?.Matricula</td><td>@item.Turno?.FechaInicio · @StatusBadge.Humanize(item.Turno?.TipoDeTurno) · @item.Turno?.HoraInicio–@item.Turno?.HoraFin</td><td>@item.Urbanizacion?.Nombre</td><td>@item.VigilanteJefe?.Nombre (+@(item.Vigilantes?.Count??0))</td><td><button disabled="@saving" @onclick="()=>ReactivateAsync(item.Id)">Reactivar</button></td></tr>}
+    </tbody></table>}</section>
+}
+@if(operationFeedback is not null){<p class="operation-feedback" role="status">@operationFeedback</p>}
+@if (showCreate)
+{
+    <DialogModal Title="Nueva patrulla" OnClose="CloseCreate">
+        <div class="patrol-form-section"><h3>1. Turno</h3><p class="muted">La fecha y el tipo determinan qué vehículos y vigilantes están disponibles.</p>
+            <div class="form-grid"><label>Fecha <input type="date" min="@TodayMadridIso" @bind="shiftDate" @bind:after="RefreshAvailabilityAsync" /></label><label>Tipo y franja <select @bind="newShift.TipoDeTurno" @bind:after="RefreshAvailabilityAsync"><option value="MADRUGADA">Madrugada · 00:00–06:00</option><option value="MANANA">Mañana · 06:00–12:00</option><option value="TARDE">Tarde · 12:00–18:00</option><option value="NOCHE">Noche · 18:00–00:00</option></select></label></div>
+        </div>
+        <div class="patrol-form-section"><h3>2. Vehículo y urbanización</h3>
+            <label>Buscar vehículo <span class="search-picker vehicle-picker @(vehiclePickerOpen?"is-open":"")"><input placeholder="Matrícula, marca o modelo" autocomplete="off" @bind="vehicleSearch" @bind:event="oninput" @bind:after="OpenVehiclePicker" @onfocus="OpenVehiclePicker" /><span class="search-options">@foreach(var vehicle in FilteredVehicles.Take(12)){<button type="button" @onclick="()=>SelectVehicle(vehicle)">@VehicleLabel(vehicle)</button>}@if(!FilteredVehicles.Any()){<span class="search-empty">No hay vehículos disponibles</span>}</span></span></label>
+            <p class="muted">@AvailabilityVehicleText</p>
+            <label>Urbanización <select @bind="create.UrbanizacionId"><option value="0">Selecciona una urbanización</option>@foreach(var u in urbanizations){<option value="@u.Id">@u.Nombre</option>}</select></label>
+        </div>
+        <div class="patrol-form-section"><h3>3. Equipo</h3>
+            <label>Buscar vigilante jefe <span class="search-picker controlled-picker @(chiefPickerOpen?"is-open":"")"><input placeholder="Nombre, apellidos, DNI o NIE" autocomplete="off" @bind="chiefSearch" @bind:event="oninput" @bind:after="OpenChiefPicker" @onfocus="OpenChiefPicker" /><span class="search-options">@foreach(var guard in FilteredChiefs.Take(12)){<button type="button" @onclick="()=>SelectChief(guard)">@GuardLabel(guard)</button>}@if(!FilteredChiefs.Any()){<span class="search-empty">No hay vigilantes disponibles</span>}</span></span></label>
+            <div class="additional-guard-picker"><label>Añadir vigilante <span class="search-picker controlled-picker @(additionalPickerOpen?"is-open":"")"><input placeholder="Nombre, apellidos, DNI o NIE" autocomplete="off" @bind="additionalSearch" @bind:event="oninput" @bind:after="OpenAdditionalPicker" @onfocus="OpenAdditionalPicker" /><span class="search-options">@foreach(var guard in FilteredAdditionalGuards.Take(12)){<button type="button" @onclick="()=>SelectAdditionalGuard(guard)">@GuardLabel(guard)</button>}@if(!FilteredAdditionalGuards.Any()){<span class="search-empty">No hay más vigilantes disponibles</span>}</span></span></label></div>
+            @if(SelectedGuards.Count==0){<p class="muted">No hay vigilantes adicionales seleccionados.</p>}else{<ul class="selected-guard-list">@foreach(var guard in SelectedGuards){<li><span>@GuardLabel(guard)</span><button type="button" class="remove-chip" title="Quitar vigilante" aria-label="Quitar a @guard.Nombre @guard.Apellidos" @onclick="()=>RemoveGuard(guard.Id)">×</button></li>}</ul>}
+        </div>
+        @if(createError is not null){<p class="field-error" role="alert">@createError</p>}
+        <div class="modal-actions"><button disabled="@saving" @onclick="CreatePatrolAsync">@(saving?"Creando patrulla…":"Crear patrulla")</button><button class="button-secondary" disabled="@saving" @onclick="CloseCreate">Cancelar</button></div>
+    </DialogModal>
+}
+@if (error is not null) { <p role="alert">@error</p> }
+@if (loading) { <p>Cargando…</p> } else
+{
+    <p>@result.Estadisticas.EnServicioLibre libres · @result.Estadisticas.EnServicioOcupado ocupadas · @result.Estadisticas.Futuras futuras · @result.Estadisticas.Caducadas caducadas</p>
+    @if(result.Content.Count==0){<EmptyState Title="No hay patrullas" Description="No se encontraron patrullas con los filtros seleccionados." />}else{<table><thead><tr><th>ID</th><th>Vehículo</th><th>Turno</th><th>Urbanización</th><th>Equipo</th><th>Estado</th><th></th></tr></thead><tbody>
+    @foreach (var item in result.Content)
+    { <tr><td>@item.Id</td><td>@item.Vehiculo?.Matricula</td><td>@item.Turno?.FechaInicio @item.Turno?.TipoDeTurno</td><td>@item.Urbanizacion?.Nombre</td>
+        <td>@item.VigilanteJefe?.Nombre (+@(item.Vigilantes?.Count ?? 0))</td><td><StatusBadge Value="@item.Estado" /></td><td><button class="button-danger" disabled="@saving" @onclick="() => AskDelete(item)">Dar de baja</button></td></tr> }
+    </tbody></table>
+    <Pagination CurrentPage="currentPage" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />}
+}
+<DeactivationDialog Visible="@(pendingDelete is not null)" Working="saving" Error="@deleteError" Message="@($"La patrulla #{pendingDelete?.Id} dejará de estar operativa y conservará su historial.")" OnConfirm="ConfirmDeleteAsync" OnCancel="CancelDelete" />
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private Centralita.Shared.Patrullas.PatrullaListadoResponse result = new();
+    private List<Centralita.Shared.Vehiculos.VehiculoDto> vehicles = [];
+    private List<Centralita.Shared.References.UrbanizacionReferenciaDto> urbanizations = [];
+    private List<Centralita.Shared.Empleados.EmpleadoDto> guards = [];
+    private List<Centralita.Shared.Patrullas.PatrullaDto> inactive = [];
+    private Centralita.Shared.Patrullas.PatrullaCreateRequest create = new();
+    private Centralita.Shared.Patrullas.TurnoCreateRequest newShift = new() { TipoDeTurno = "MANANA" };
+    private DateTime shiftDate=DateTime.Today;
+    private readonly HashSet<long> selectedGuardIds=[], occupiedVehicleIds=[], occupiedEmployeeIds=[];
+    private string search = string.Empty, shiftFilter = string.Empty, stateFilter = string.Empty, vehicleSearch=string.Empty, chiefSearch=string.Empty, additionalSearch=string.Empty;
+    private Centralita.Shared.Patrullas.PatrullaDto? pendingDelete;
+    private string? error,createError,deleteError,operationFeedback; private int currentPage; private bool loading, saving, showCreate,loadingAvailability,vehiclePickerOpen,chiefPickerOpen,additionalPickerOpen,showInactive;
+    private IEnumerable<Centralita.Shared.Vehiculos.VehiculoDto> AvailableVehicles=>vehicles.Where(x=>!occupiedVehicleIds.Contains(x.Id));
+    private IEnumerable<Centralita.Shared.Empleados.EmpleadoDto> AvailableGuards=>guards.Where(x=>!occupiedEmployeeIds.Contains(x.Id));
+    private IEnumerable<Centralita.Shared.Empleados.EmpleadoDto> AvailableChiefs=>AvailableGuards.Where(x=>!selectedGuardIds.Contains(x.Id));
+    private IEnumerable<Centralita.Shared.Empleados.EmpleadoDto> AvailableAdditionalGuards=>AvailableGuards.Where(x=>!selectedGuardIds.Contains(x.Id)&&x.Id!=SelectedChief?.Id);
+    private IEnumerable<Centralita.Shared.Vehiculos.VehiculoDto> FilteredVehicles=>AvailableVehicles.Where(x=>Matches(VehicleLabel(x),vehicleSearch));
+    private IEnumerable<Centralita.Shared.Empleados.EmpleadoDto> FilteredChiefs=>AvailableChiefs.Where(x=>Matches(GuardLabel(x),chiefSearch));
+    private IEnumerable<Centralita.Shared.Empleados.EmpleadoDto> FilteredAdditionalGuards=>AvailableAdditionalGuards.Where(x=>Matches(GuardLabel(x),additionalSearch));
+    private List<Centralita.Shared.Empleados.EmpleadoDto> SelectedGuards=>guards.Where(x=>selectedGuardIds.Contains(x.Id)).ToList();
+    private Centralita.Shared.Empleados.EmpleadoDto? SelectedChief=>FindGuard(chiefSearch);
+    private string AvailabilityVehicleText=>loadingAvailability?"Comprobando disponibilidad…":$"{AvailableVehicles.Count()} vehículos libres durante este turno.";
+    private DateTime TodayInMadrid=>TimeZoneInfo.ConvertTime(Time.GetUtcNow(),Zone).Date;
+    private string TodayMadridIso=>TodayInMadrid.ToString("yyyy-MM-dd");
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task SearchAsync() { currentPage = 0; await LoadAsync(); } private async Task GoToPageAsync(int value) { currentPage = value; await LoadAsync(); }
+    private async Task LoadAsync() { loading = true; error = null; try { result = await Api.GetListAsync(currentPage, 20, search, shiftFilter, null, stateFilter, lifetime.Token); } catch (Centralita.ApiClient.ApiException ex) { Handle(ex); } finally { loading = false; } }
+    private async Task OpenCreateAsync()
+    {
+        (DateTime nextDate,string nextShift)=NextShiftInMadrid();
+        showCreate=true;createError=null;operationFeedback=null;selectedGuardIds.Clear();occupiedVehicleIds.Clear();occupiedEmployeeIds.Clear();vehicleSearch=chiefSearch=additionalSearch=string.Empty;create=new();shiftDate=nextDate;newShift=new(){TipoDeTurno=nextShift};await InvokeAsync(StateHasChanged);
+        try
+        {
+            Task<Centralita.Shared.Pagination.PageResponse<Centralita.Shared.Vehiculos.VehiculoDto>> vehicleTask = VehiclesApi.GetListAsync(0, 200, null, lifetime.Token);
+            Task<Centralita.Shared.Urbanizaciones.UrbanizacionListadoResponse> urbanizationTask = UrbanizationsApi.GetListAsync(0, 200, null, null, lifetime.Token);
+            Task<Centralita.Shared.Empleados.EmpleadoListadoResponse> employeeTask = EmployeesApi.GetListAsync(0, 200, null, "VIGILANTE", lifetime.Token);
+            await Task.WhenAll(vehicleTask,urbanizationTask,employeeTask);
+            vehicles=vehicleTask.Result.Content;
+            urbanizations=urbanizationTask.Result.Content.ConvertAll(value=>new Centralita.Shared.References.UrbanizacionReferenciaDto{Id=value.Id,Nombre=value.Nombre});
+            guards=employeeTask.Result.Content.ConvertAll(value=>new Centralita.Shared.Empleados.EmpleadoDto{Id=value.Id,Nif=value.Nif,Nombre=value.Nombre,Apellidos=value.Apellidos,Telefono=value.Telefono,Domicilio=value.Domicilio,FechaAltaEmpresa=value.FechaAltaEmpresa,TipoEmpleado=value.TipoEmpleado});
+            create.UrbanizacionId=urbanizations.FirstOrDefault()?.Id??0;
+            await RefreshAvailabilityAsync();
+        } catch (Centralita.ApiClient.ApiException ex) { Handle(ex); }
+    }
+    private async Task RefreshAvailabilityAsync(){occupiedVehicleIds.Clear();occupiedEmployeeIds.Clear();selectedGuardIds.Clear();vehicleSearch=chiefSearch=additionalSearch=string.Empty;(TimeOnly start,TimeOnly end)=ShiftHours(newShift.TipoDeTurno);loadingAvailability=true;try{Centralita.Shared.Patrullas.PatrullaDisponibilidadDto availability=await Api.GetAvailabilityAsync(shiftDate.ToString("yyyy-MM-dd"),start.ToString("HH:mm"),end.ToString("HH:mm"),lifetime.Token)??new();occupiedVehicleIds.UnionWith(availability.VehiculoIdsOcupados);occupiedEmployeeIds.UnionWith(availability.EmpleadoIdsOcupados);}catch(Centralita.ApiClient.ApiException ex){if((int)ex.Problem.Status==401)Handle(ex);else createError=ex.Message;}finally{loadingAvailability=false;}}
+    private static string VehicleLabel(Centralita.Shared.Vehiculos.VehiculoDto value)=>$"{value.Matricula} · {value.Marca} {value.Modelo}".Trim();
+    private static string GuardLabel(Centralita.Shared.Empleados.EmpleadoDto value)=>$"{value.Nombre} {value.Apellidos} · {value.Nif}".Trim();
+    private Centralita.Shared.Vehiculos.VehiculoDto? FindVehicle()=>AvailableVehicles.FirstOrDefault(x=>string.Equals(VehicleLabel(x),vehicleSearch.Trim(),StringComparison.OrdinalIgnoreCase));
+    private Centralita.Shared.Empleados.EmpleadoDto? FindGuard(string value)=>AvailableGuards.FirstOrDefault(x=>string.Equals(GuardLabel(x),value.Trim(),StringComparison.OrdinalIgnoreCase));
+    private static bool Matches(string label,string searchText)=>string.IsNullOrWhiteSpace(searchText)||label.Contains(searchText.Trim(),StringComparison.OrdinalIgnoreCase);
+    private void OpenVehiclePicker()=>vehiclePickerOpen=true;
+    private void OpenChiefPicker()=>chiefPickerOpen=true;
+    private void OpenAdditionalPicker()=>additionalPickerOpen=true;
+    private void SelectVehicle(Centralita.Shared.Vehiculos.VehiculoDto vehicle){vehicleSearch=VehicleLabel(vehicle);vehiclePickerOpen=false;createError=null;}
+    private void SelectChief(Centralita.Shared.Empleados.EmpleadoDto guard){chiefSearch=GuardLabel(guard);chiefPickerOpen=false;selectedGuardIds.Remove(guard.Id);createError=null;}
+    private void SelectAdditionalGuard(Centralita.Shared.Empleados.EmpleadoDto guard){if(SelectedChief?.Id==guard.Id)return;selectedGuardIds.Add(guard.Id);additionalSearch=string.Empty;additionalPickerOpen=false;createError=null;}
+    private void RemoveGuard(long id)=>selectedGuardIds.Remove(id);
+    private void CloseCreate(){showCreate=false;createError=null;}
+    private async Task CreatePatrolAsync()
+    {
+        Centralita.Shared.Vehiculos.VehiculoDto? vehicle=FindVehicle();Centralita.Shared.Empleados.EmpleadoDto? chief=SelectedChief;
+        (TimeOnly start,_)=ShiftHours(newShift.TipoDeTurno);
+        DateTime madridNow=TimeZoneInfo.ConvertTime(Time.GetUtcNow(),Zone).DateTime;DateTime localStart=shiftDate.Date+start.ToTimeSpan();
+        if(localStart<=madridNow){createError="El turno debe comenzar después de la fecha y hora actuales de Madrid.";return;}
+        if(vehicle is null){createError="Selecciona un vehículo disponible de la lista.";return;}if(create.UrbanizacionId<=0){createError="Selecciona una urbanización.";return;}if(chief is null){createError="Selecciona un vigilante jefe disponible de la lista.";return;}
+        createError=null;await MutateAsync(async()=>{Centralita.Shared.Patrullas.PatrullaDto? created=await Api.CreatePatrolWithShiftAsync(new(){FechaInicio=shiftDate.ToString("yyyy-MM-dd"),TipoDeTurno=newShift.TipoDeTurno,VehiculoId=vehicle.Id,UrbanizacionId=create.UrbanizacionId,VigilanteJefeId=chief.Id,VigilanteIds=selectedGuardIds.Where(id=>id!=chief.Id).ToList(),Latitud=create.Latitud,Longitud=create.Longitud},Key("create-with-shift"),lifetime.Token);operationFeedback=created is null?"Patrulla creada correctamente.":$"Patrulla {created.Id} creada correctamente.";showCreate=false;await LoadAsync();},value=>createError=value);
+    }
+    private static (TimeOnly Start,TimeOnly End) ShiftHours(string type)=>type switch{"MADRUGADA"=>(new(0,0),new(6,0)),"TARDE"=>(new(12,0),new(18,0)),"NOCHE"=>(new(18,0),new(0,0)),_=>(new(6,0),new(12,0))};
+    private (DateTime Date,string Type) NextShiftInMadrid()
+    {
+        DateTime now=TimeZoneInfo.ConvertTime(Time.GetUtcNow(),Zone).DateTime;
+        foreach((string type,int hour) in new[]{("MADRUGADA",0),("MANANA",6),("TARDE",12),("NOCHE",18)})
+            if(now.Date.AddHours(hour)>now)return(now.Date,type);
+        return(now.Date.AddDays(1),"MADRUGADA");
+    }
+    private async Task DeleteAsync(long id,string reason) => await MutateAsync(async () => { await Api.DeactivatePatrolAsync(id,reason,Key("deactivate"),lifetime.Token); await LoadAsync();pendingDelete=null;},value=>deleteError=value);
+    private void AskDelete(Centralita.Shared.Patrullas.PatrullaDto value)=>pendingDelete=value;
+    private async Task ConfirmDeleteAsync(string reason){if(pendingDelete is null)return;await DeleteAsync(pendingDelete.Id,reason);}
+    private void CancelDelete(){pendingDelete=null;deleteError=null;}
+    private async Task ToggleInactiveAsync(){showInactive=!showInactive;if(showInactive)await LoadInactiveAsync();}
+    private async Task LoadInactiveAsync(){try{inactive=await Api.GetInactiveAsync(lifetime.Token);}catch(Centralita.ApiClient.ApiException ex){Handle(ex);}}
+    private async Task ReactivateAsync(long id)=>await MutateAsync(async()=>{await Api.ReactivateAsync(id,Key("reactivate"),lifetime.Token);await Task.WhenAll(LoadAsync(),LoadInactiveAsync());});
+    private async Task MutateAsync(Func<Task> action,Action<string?>? setError=null) { if(saving)return; saving=true;if(setError is null)error=null;else setError(null);try{await action();}catch(Centralita.ApiClient.ApiException ex){if((int)ex.Problem.Status==401)Navigation.NavigateTo("/session-expired",true);else if(setError is null)error=ex.Message;else setError(ex.Message);}catch(Exception){if(setError is null)error="No se pudo completar la operación.";else setError("No se pudo completar la operación. Inténtalo de nuevo.");}finally{saving=false;} }
+    private void Handle(Centralita.ApiClient.ApiException ex) { if((int)ex.Problem.Status==401)Navigation.NavigateTo("/session-expired",true);else error=ex.Message; }
+    private static string Key(string op)=>$"web-patrol-{op}-{Guid.NewGuid():N}";
+    public ValueTask DisposeAsync(){lifetime.Cancel();lifetime.Dispose();return ValueTask.CompletedTask;}
+}

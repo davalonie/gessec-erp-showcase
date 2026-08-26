@@ -1,0 +1,150 @@
+@page "/incidencias"
+@attribute [Authorize(Policy = "Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.IncidenciasApiClient Api
+@inject Centralita.ApiClient.PatrullasApiClient PatrolsApi
+@inject NavigationManager Navigation
+
+<PageTitle>Incidencias</PageTitle><h1>Incidencias</h1>
+<form @onsubmit="SearchAsync"><label>Buscar <input @bind="search" /></label>
+<label>Estado <select @bind="state"><option value="">Todos</option><option value="Pendiente">Pendiente</option><option value="En atención">En atención</option><option value="Resuelta">Resuelta</option><option value="Cancelada">Cancelada</option></select></label>
+<label>Prioridad <select @bind="priority"><option value="">Todas</option><option>ALTA</option><option>MEDIA</option><option>BAJA</option></select></label>
+<label>Tipo <select @bind="type"><option value="">Todos</option><option value="ACCIDENTE">Accidente</option><option value="INUNDACION">Inundación</option><option value="SOLICITUD_ASISTENCIA">Solicitud de asistencia</option><option value="ALARMA_ACTIVA">Alarma activa</option><option value="OTRO">Otro</option></select></label><button type="submit">Buscar</button></form>
+@if (error is not null) { <p role="alert">@error</p> }
+@if (selected is not null)
+{
+    <DialogModal Title="@($"Gestionar incidencia {selected.Id}")" OnClose="CloseIncident"><p class="modal-summary">@selected.Descripcion</p><p class="muted">Origen: @selected.Origen · Notificante: @selected.Notificante</p>
+        @if(HasSourceEvent(selected)){<button class="button-secondary form-field-wide" @onclick="OpenSourceEvent">@(IsAlarmSource(selected) ? "Ver activación asociada" : "Ver llamada asociada")</button>}
+        @if(!IsClosed(selected))
+        {
+        <label>Prioridad <select @bind="newPriority"><option>ALTA</option><option>MEDIA</option><option>BAJA</option></select></label>
+        <button disabled="@saving" @onclick="ChangePriorityAsync">Cambiar prioridad</button>
+        <label>Patrulla disponible <select @bind="patrolId" disabled="@loadingPatrols"><option value="0">@(loadingPatrols ? "Cargando patrullas…" : availablePatrols.Count == 0 ? "No hay patrullas disponibles" : "Selecciona una patrulla")</option>@foreach(var patrol in availablePatrols){<option value="@patrol.Id">P-@patrol.Id.ToString("00") · @PatrolChief(patrol) · @patrol.Urbanizacion?.Nombre</option>}</select></label>
+        @if(!loadingPatrols && availablePatrols.Count==0){<p class="muted">No hay patrullas libres en la urbanización de esta incidencia.</p>}
+        <button disabled="@(saving || loadingPatrols || patrolId<=0)" @onclick="AssignPatrolAsync">Asignar patrulla</button>
+        }
+        @if (!IsClosed(selected))
+        { <label>Informe de resolución <textarea maxlength="2000" placeholder="Describe cómo se ha resuelto la incidencia" @bind="resolutionReport" @bind:event="oninput"></textarea></label>
+          @if (resolutionError is not null) { <p class="field-error" role="alert">@resolutionError</p> }
+          <button disabled="@saving" @onclick="ResolveAsync">@(saving ? "Resolviendo…" : "Resolver incidencia")</button>
+          <label>Motivo de cancelación <textarea maxlength="500" placeholder="Indica por qué se cancela la incidencia" @bind="cancelReason" @bind:event="oninput"></textarea></label>
+          @if (cancelError is not null) { <p class="field-error" role="alert">@cancelError</p> }
+          <button class="button-danger" disabled="@saving" @onclick="AskCancel">Cancelar incidencia</button> }
+        @if (selected.InformeResolucion is not null) { <p>Resolución: @selected.InformeResolucion</p> }
+        @if (modalError is not null) { <p class="field-error" role="alert">@modalError</p> }
+        <button class="button-secondary" @onclick="CloseIncident">Cerrar</button>
+    </DialogModal>
+}
+<ConfirmDialog Visible="showCancelConfirmation" Working="saving" Error="@modalError" Title="Cancelar incidencia" Message="@($"¿Quieres cancelar la incidencia {selected?.Id}?")" ConfirmText="Sí, cancelar incidencia" WorkingText="Cancelando…" OnConfirm="CancelAsync" OnCancel="@(() => showCancelConfirmation = false)" />
+@if (loading) { <p>Cargando…</p> }
+else
+{
+    <p>@result.Estadisticas.Abiertas abiertas · @result.Estadisticas.EnAtencion en atención · @result.Estadisticas.Resueltas resueltas · @result.Estadisticas.PrioridadAlta prioritarias</p>
+    @if(result.Content.Count==0){<EmptyState Title="No hay incidencias" Description="No se encontraron incidencias con los filtros seleccionados." />}else{<table><thead><tr><th>ID</th><th>Tipo</th><th>Prioridad</th><th>Estado</th><th>Zona</th><th>Patrulla</th><th></th></tr></thead><tbody>
+    @foreach (var item in result.Content)
+    { <tr><td>@item.Id</td><td>@StatusBadge.Humanize(item.Tipo)</td><td><StatusBadge Value="@item.Prioridad" /></td><td><StatusBadge Value="@item.Estado" Text="@IncidentStateText(item.Estado)" /></td><td>@Zone(item)</td>
+        <td>@(item.Patrulla is null ? "—" : item.Patrulla.Id)</td><td><button @onclick="() => SelectAsync(item)">Gestionar</button></td></tr> }
+    </tbody></table>
+    <Pagination CurrentPage="currentPage" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />}
+}
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    [SupplyParameterFromQuery(Name="incidenciaId")] public long? IncidentId { get; set; }
+    private Centralita.Shared.Incidencias.IncidenciaListadoResponse result = new();
+    private Centralita.Shared.Incidencias.IncidenciaDto? selected;
+    private List<Centralita.Shared.Patrullas.PatrullaDto> availablePatrols = [];
+    private string search = string.Empty, state = string.Empty, priority = string.Empty, type = string.Empty;
+    private string newPriority = "MEDIA", resolutionReport = string.Empty, cancelReason = string.Empty;
+    private string? error, modalError, resolutionError, cancelError;
+    private long patrolId;
+    private int currentPage;
+    private bool loading, saving, loadingPatrols, showCancelConfirmation;
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        if (IncidentId is not long id) return;
+        try
+        {
+            Centralita.Shared.Incidencias.IncidenciaDto? incident = await Api.GetAsync(id, lifetime.Token);
+            if (incident is not null) await SelectAsync(incident);
+        }
+        catch (Centralita.ApiClient.ApiException ex) { Handle(ex); }
+    }
+    private void CloseIncident(){selected=null;showCancelConfirmation=false;Navigation.NavigateTo("/incidencias",replace:true);}
+    private async Task SelectAsync(Centralita.Shared.Incidencias.IncidenciaDto value)
+    {
+        selected=value;newPriority=value.Prioridad??"MEDIA";resolutionReport=string.Empty;modalError=resolutionError=null;cancelReason=string.Empty;cancelError=null;showCancelConfirmation=false;
+        availablePatrols=[];patrolId=0;loadingPatrols=true;
+        if(IsClosed(value)){loadingPatrols=false;return;}
+        try
+        {
+            string? urbanization=value.Zona?.Urbanizacion?.Nombre;
+            Centralita.Shared.Patrullas.PatrullaListadoResponse response=await PatrolsApi.GetListAsync(
+                0,200,null,null,urbanization,"En servicio libre",lifetime.Token);
+            availablePatrols=response.Content;
+            patrolId=availablePatrols.FirstOrDefault()?.Id??0;
+        }
+        catch(Centralita.ApiClient.ApiException ex){if((int)ex.Problem.Status==401)Handle(ex);else modalError=ex.Message;}
+        finally{loadingPatrols=false;}
+    }
+    private async Task SearchAsync() { currentPage = 0; await LoadAsync(); }
+    private async Task GoToPageAsync(int value) { currentPage = value; await LoadAsync(); }
+    private async Task LoadAsync()
+    {
+        loading = true; error = null;
+        try { result = await Api.GetListAsync(currentPage, 20, search, state, priority, type, cancellationToken: lifetime.Token); }
+        catch (Centralita.ApiClient.ApiException ex) { Handle(ex); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { loading = false; }
+    }
+    private async Task ChangePriorityAsync() => await MutateModalAsync(async () => { if (selected is null) return; selected = await Api.ChangePriorityAsync(selected.Id, newPriority, Key("priority"), lifetime.Token); await LoadAsync(); });
+    private async Task AssignPatrolAsync() => await MutateModalAsync(async () => { if (selected is null || patrolId <= 0) return; selected = await Api.AssignPatrolAsync(selected.Id, patrolId, Key("patrol"), lifetime.Token); await LoadAsync(); });
+    private async Task ResolveAsync()
+    {
+        if (selected is null) return;
+        if (string.IsNullOrWhiteSpace(resolutionReport))
+        {
+            resolutionError = "Introduce un informe de resolución antes de cerrar la incidencia.";
+            return;
+        }
+        resolutionError = null;
+        await MutateModalAsync(async () => { selected = await Api.ResolveAsync(selected.Id, resolutionReport.Trim(), Key("resolve"), lifetime.Token); resolutionReport = string.Empty; await LoadAsync(); });
+    }
+    private void AskCancel()
+    {
+        if (string.IsNullOrWhiteSpace(cancelReason))
+        {
+            cancelError = "Introduce el motivo de la cancelación.";
+            return;
+        }
+        cancelError = null;
+        showCancelConfirmation = true;
+    }
+    private async Task CancelAsync()
+    {
+        if (selected is null || string.IsNullOrWhiteSpace(cancelReason)) return;
+        await MutateModalAsync(async () =>
+        {
+            selected = await Api.CancelAsync(selected.Id, cancelReason.Trim(), Key("cancel"), lifetime.Token);
+            showCancelConfirmation = false;
+            cancelReason = string.Empty;
+            await LoadAsync();
+        });
+    }
+    private async Task MutateModalAsync(Func<Task> action) { if (saving) return; saving = true; modalError = null; try { await action(); } catch (Centralita.ApiClient.ApiException ex) { if((int)ex.Problem.Status==401)Navigation.NavigateTo("/session-expired",true);else modalError=ex.Message; } catch(Exception){modalError="No se pudo completar la operación. Inténtalo de nuevo.";} finally { saving = false; } }
+    private void Handle(Centralita.ApiClient.ApiException ex) { if ((int)ex.Problem.Status == 401) Navigation.NavigateTo("/session-expired", true); else error = ex.Message; }
+    private static string Key(string operation) => $"web-inc-{operation}-{Guid.NewGuid():N}";
+    private static string Zone(Centralita.Shared.Incidencias.IncidenciaDto value) => value.Zona is null ? "-" : $"{value.Zona.Urbanizacion?.Nombre} · {value.Zona.Direccion ?? value.Zona.Descripcion}";
+    private static string PatrolChief(Centralita.Shared.Patrullas.PatrullaDto value)=>value.VigilanteJefe is null?"Sin jefe":$"{value.VigilanteJefe.Nombre} {value.VigilanteJefe.Apellidos}".Trim();
+    private static string IncidentStateText(string? value)=>(value??string.Empty).Trim().ToUpperInvariant() switch
+    {
+        "ASIGNADA" or "EN_LUGAR" => "En atención",
+        _ => StatusBadge.Humanize(value)
+    };
+    private static bool IsClosed(Centralita.Shared.Incidencias.IncidenciaDto value)=>(value.Estado??string.Empty).Trim().ToUpperInvariant() is "RESUELTA" or "TERMINADA" or "FINALIZADA" or "CANCELADA";
+    private static bool IsAlarmSource(Centralita.Shared.Incidencias.IncidenciaDto value)=>(value.Origen??string.Empty).Contains("Alarma",StringComparison.OrdinalIgnoreCase);
+    private static bool IsCallSource(Centralita.Shared.Incidencias.IncidenciaDto value)=>(value.Origen??string.Empty).Contains("Llamada",StringComparison.OrdinalIgnoreCase);
+    private static bool HasSourceEvent(Centralita.Shared.Incidencias.IncidenciaDto value)=>value.Evento?.Id>0&&(IsAlarmSource(value)||IsCallSource(value));
+    private void OpenSourceEvent(){if(selected?.Evento?.Id is not long id)return;Navigation.NavigateTo(IsAlarmSource(selected)?$"/activaciones?eventoId={id}":$"/llamadas?eventoId={id}");}
+    public ValueTask DisposeAsync() { lifetime.Cancel(); lifetime.Dispose(); return ValueTask.CompletedTask; }
+}

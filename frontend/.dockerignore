@@ -1,0 +1,10 @@
+*
+!Directory.Build.targets
+!centralita.Shared/
+!centralita.Shared/**
+!centralita.ApiClient/
+!centralita.ApiClient/**
+!centralita.Web/
+!centralita.Web/**
+**/bin/
+**/obj/

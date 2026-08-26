@@ -1,0 +1,26 @@
+@if (Visible)
+{
+    <DialogModal Title="@Title" OnClose="CancelAsync">
+        <p>@Message</p>
+        <p class="muted">Esta acción no se puede deshacer.</p>
+        @if (!string.IsNullOrWhiteSpace(Error)) { <p class="field-error" role="alert">@Error</p> }
+        <div class="modal-actions">
+            <button class="button-danger" disabled="@Working" @onclick="ConfirmAsync">@(Working ? WorkingText : ConfirmText)</button>
+            <button class="button-secondary" disabled="@Working" @onclick="CancelAsync">Cancelar</button>
+        </div>
+    </DialogModal>
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public bool Working { get; set; }
+    [Parameter] public string Title { get; set; } = "Confirmar eliminación";
+    [Parameter] public string Message { get; set; } = "¿Quieres eliminar este elemento?";
+    [Parameter] public string ConfirmText { get; set; } = "Eliminar definitivamente";
+    [Parameter] public string WorkingText { get; set; } = "Eliminando…";
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    private Task ConfirmAsync() => OnConfirm.InvokeAsync();
+    private Task CancelAsync() => Working ? Task.CompletedTask : OnCancel.InvokeAsync();
+}

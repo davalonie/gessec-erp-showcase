@@ -1,0 +1,31 @@
+@page "/login"
+@attribute [AllowAnonymous]
+
+<PageTitle>Acceso | GESSEC</PageTitle>
+<div class="auth-shell">
+    <section class="auth-card">
+        <span class="eyebrow">Área segura</span>
+        <h1>Acceso a Centralita</h1>
+        <p class="muted">Introduce tus credenciales corporativas para continuar.</p>
+        @if (ErrorMessage is not null) { <p class="alert" role="alert">@ErrorMessage</p> }
+        <form method="post" action="/auth/login">
+            <AntiforgeryToken />
+            <label>Usuario <input name="Username" autocomplete="username" required autofocus /></label>
+            <label>Contraseña <input name="Password" type="password" autocomplete="current-password" required /></label>
+            <button type="submit">Entrar</button>
+        </form>
+        <p class="secure-note">Conexión y sesión protegidas. No compartas tus credenciales.</p>
+    </section>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
+    private string? ErrorMessage => Error switch
+    {
+        "credentials" => "Usuario o contraseña incorrectos.",
+        "forbidden" => "Tu cuenta no tiene permiso para acceder a la centralita.",
+        "expired" => "La sesión ha caducado. Vuelve a iniciar sesión.",
+        "backend-unavailable" => "El servidor de GESSEC no está disponible. Inténtalo de nuevo en unos instantes.",
+        _ => null
+    };
+}

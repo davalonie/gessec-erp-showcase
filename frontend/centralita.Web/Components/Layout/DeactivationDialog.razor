@@ -1,0 +1,42 @@
+@if (Visible)
+{
+    <DialogModal Title="Dar de baja" OnClose="CancelAsync">
+        <p>@Message</p>
+        <label>Motivo de la baja
+            <textarea maxlength="500" @bind="reason" @bind:event="oninput"></textarea>
+        </label>
+        @if (!string.IsNullOrWhiteSpace(validationError)) { <p role="alert">@validationError</p> }
+        @if (!string.IsNullOrWhiteSpace(Error)) { <p class="field-error" role="alert">@Error</p> }
+        <div class="modal-actions">
+            <button class="button-danger" disabled="@Working" @onclick="ConfirmAsync">@(Working ? "Procesando…" : "Dar de baja")</button>
+            <button class="button-secondary" disabled="@Working" @onclick="CancelAsync">Cancelar</button>
+        </div>
+    </DialogModal>
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public bool Working { get; set; }
+    [Parameter] public string Message { get; set; } = string.Empty;
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback<string> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    private string reason = string.Empty;
+    private string? validationError;
+
+    private async Task ConfirmAsync()
+    {
+        string normalized = reason.Trim();
+        if (normalized.Length == 0) { validationError = "Indica el motivo de la baja."; return; }
+        await OnConfirm.InvokeAsync(normalized);
+        reason = string.Empty;
+        validationError = null;
+    }
+
+    private async Task CancelAsync()
+    {
+        reason = string.Empty;
+        validationError = null;
+        await OnCancel.InvokeAsync();
+    }
+}

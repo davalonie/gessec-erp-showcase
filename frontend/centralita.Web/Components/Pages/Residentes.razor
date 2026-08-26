@@ -1,0 +1,171 @@
+@page "/residentes"
+@attribute [Authorize(Policy = "Centralita")]
+@implements IAsyncDisposable
+@inject Centralita.ApiClient.ResidentesApiClient Api
+@inject Centralita.ApiClient.UrbanizacionesApiClient UrbanizationsApi
+@inject NavigationManager Navigation
+
+<PageTitle>Residentes</PageTitle>
+<h1>Residentes</h1>
+<form @onsubmit="SearchAsync"><label>Buscar <input @bind="search" /></label><button type="submit">Buscar</button></form>
+<button @onclick="NewAsync">Nuevo residente</button>
+<AuthorizeView Roles="ROLE_ADMIN"><Authorized>
+    <button class="button-secondary" @onclick="ToggleInactiveAsync">@(showInactive ? "Ocultar bajas" : "Consultar bajas")</button>
+</Authorized></AuthorizeView>
+@if(showInactive)
+{
+    <section><h2>Residentes dados de baja</h2>
+    @if(inactive.Count==0){<p>No hay residentes dados de baja.</p>}else{<table><thead><tr><th>NIF</th><th>Nombre</th><th></th></tr></thead><tbody>
+    @foreach(var resident in inactive){<tr><td>@resident.Nif</td><td>@resident.Nombre @resident.Apellidos</td><td><button disabled="@saving" @onclick="()=>ReactivateAsync(resident.Id)">Reactivar</button></td></tr>}
+    </tbody></table>}</section>
+}
+@if (showForm)
+{
+    <DialogModal Title="@(editingId is null ? "Nuevo residente" : "Editar residente")" OnClose="CloseForm">
+        <div class="form-grid">
+        <label>NIF <input @bind="form.Nif" /></label>@FieldError("nif")
+        <label>Nombre <input @bind="form.Nombre" /></label>@FieldError("nombre")
+        <label>Apellidos <input @bind="form.Apellidos" /></label>@FieldError("apellidos")
+        <label>Teléfono <input @bind="form.Telefono" /></label>@FieldError("telefono")
+        <label>Urbanización
+            <select @bind="selectedUrbanizationId" @bind:after="LoadResidenceOptionsAsync" disabled="@loadingOptions">
+                <option value="0">Selecciona una urbanización</option>
+                @foreach(var urbanization in urbanizationOptions){<option value="@urbanization.Id">@urbanization.Nombre</option>}
+            </select>
+        </label>
+        <label>Residencia
+            <select @bind="form.ResidenciaId" disabled="@(loadingOptions || selectedUrbanizationId==0)">
+                <option value="0">@(loadingOptions?"Cargando residencias…":residenceOptions.Count==0?"No hay residencias disponibles":"Selecciona una residencia")</option>
+                @foreach (var residence in residenceOptions)
+                { <option value="@residence.Id">@ResidenceLabel(residence)</option> }
+            </select>
+        </label>@FieldError("residenciaId")
+        </div>@if(formError is not null){<p class="field-error" role="alert">@formError</p>}<div class="modal-actions"><button disabled="@(saving || loadingOptions || form.ResidenciaId<=0)" @onclick="SaveAsync">@(saving ? "Guardando…" : "Guardar residente")</button>
+        <button class="button-secondary" disabled="@saving" @onclick="CloseForm">Cancelar</button></div>
+    </DialogModal>
+}
+@if (error is not null) { <p role="alert">@error</p> }
+@if (loading) { <p>Cargando…</p> }
+else
+{
+    <table>
+        <thead><tr><th>NIF</th><th>Nombre</th><th>Teléfono</th><th>Residencia</th><th>Acciones</th></tr></thead>
+        <tbody>
+        @foreach (var resident in page.Content)
+        {
+            <tr><td>@resident.Nif</td><td>@resident.Nombre @resident.Apellidos</td><td>@resident.Telefono</td>
+                <td>@(resident.Residencia is null ? "-" : ResidenceLabel(resident.Residencia))</td>
+                <td><button @onclick="() => EditAsync(resident)">Editar</button><button class="button-danger" disabled="@saving" @onclick="() => pendingDelete = resident">Dar de baja</button></td></tr>
+        }
+        </tbody>
+    </table>
+    <Pagination CurrentPage="currentPage" TotalPages="page.TotalPages" PageChanged="GoToPageAsync" />
+}
+<DeactivationDialog Visible="@(pendingDelete is not null)" Working="saving" Error="@deleteError" Message="@($"{pendingDelete?.Nombre} {pendingDelete?.Apellidos} dejará de aparecer en las operaciones, conservando su historial.")" OnConfirm="ConfirmDeleteAsync" OnCancel="CancelDelete" />
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private Centralita.Shared.Pagination.PageResponse<Centralita.Shared.Residentes.ResidenteDto> page = new();
+    private List<Centralita.Shared.References.ResidenciaReferenciaDto> residenceOptions = [];
+    private List<Centralita.Shared.Residentes.ResidenteDto> inactive = [];
+    private List<Centralita.Shared.References.UrbanizacionReferenciaDto> urbanizationOptions = [];
+    private Centralita.Shared.Residentes.ResidenteRequest form = new();
+    private IReadOnlyDictionary<string, string[]> fieldErrors = new Dictionary<string, string[]>();
+    private string search = string.Empty;
+    private string? error, formError, deleteError;
+    private string? operationKey;
+    private int currentPage;
+    private long? editingId;
+    private long selectedUrbanizationId;
+    private Centralita.Shared.Residentes.ResidenteDto? pendingDelete;
+    private bool loading, saving, showForm, loadingOptions, showInactive;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task SearchAsync() { currentPage = 0; await LoadAsync(); }
+    private async Task GoToPageAsync(int value) { currentPage = value; await LoadAsync(); }
+    private static string ResidenceLabel(Centralita.Shared.References.ResidenciaReferenciaDto value) =>
+        $"{value.Direccion} · {value.Urbanizacion?.Nombre ?? "-"}";
+
+    private async Task LoadUrbanizationsAsync(){if(urbanizationOptions.Count>0)return;Centralita.Shared.Urbanizaciones.UrbanizacionListadoResponse response=await UrbanizationsApi.GetListAsync(0,100,null,null,lifetime.Token);urbanizationOptions=response.Content.ConvertAll(value=>new Centralita.Shared.References.UrbanizacionReferenciaDto{Id=value.Id,Nombre=value.Nombre});}
+    private async Task LoadResidenceOptionsAsync()=>await LoadResidenceOptionsAsync(0);
+    private async Task LoadResidenceOptionsAsync(long preferredResidenceId)
+    {
+        long requestedUrbanizationId=selectedUrbanizationId;form.ResidenciaId=0;residenceOptions=[];
+        if(requestedUrbanizationId==0)return;
+        loadingOptions=true;
+        try
+        {
+            List<Centralita.Shared.References.ResidenciaReferenciaDto> response=await Api.GetResidenceOptionsAsync(requestedUrbanizationId,lifetime.Token);
+            if(selectedUrbanizationId!=requestedUrbanizationId)return;
+            residenceOptions=response.Where(x=>x.Urbanizacion?.Id==requestedUrbanizationId).ToList();
+            form.ResidenciaId=preferredResidenceId>0&&residenceOptions.Any(x=>x.Id==preferredResidenceId)?preferredResidenceId:residenceOptions.FirstOrDefault()?.Id??0;
+        }
+        catch(Centralita.ApiClient.ApiException exception){formError=exception.Message;}
+        finally{if(selectedUrbanizationId==requestedUrbanizationId)loadingOptions=false;}
+    }
+    private async Task NewAsync()
+    {
+        editingId=null;form=new();selectedUrbanizationId=0;residenceOptions=[];fieldErrors=new Dictionary<string,string[]>();operationKey=null;formError=null;showForm=true;loadingOptions=true;await InvokeAsync(StateHasChanged);
+        try{await LoadUrbanizationsAsync();selectedUrbanizationId=urbanizationOptions.FirstOrDefault()?.Id??0;if(selectedUrbanizationId>0)await LoadResidenceOptionsAsync();}catch(Centralita.ApiClient.ApiException exception){formError=exception.Message;}finally{loadingOptions=false;}
+    }
+    private async Task EditAsync(Centralita.Shared.Residentes.ResidenteDto value)
+    {
+        editingId=value.Id;selectedUrbanizationId=value.Residencia?.Urbanizacion?.Id??0;residenceOptions=[];showForm=true;loadingOptions=true;await InvokeAsync(StateHasChanged);
+        form = new() { Nif = value.Nif, Nombre = value.Nombre, Apellidos = value.Apellidos,
+            Telefono = value.Telefono, ResidenciaId = value.Residencia?.Id ?? 0 };
+        fieldErrors = new Dictionary<string, string[]>(); operationKey = null; formError = null;
+        try
+        {
+            await LoadUrbanizationsAsync();
+            long residenceId=form.ResidenciaId;
+            await LoadResidenceOptionsAsync(residenceId);
+        }
+        catch(Centralita.ApiClient.ApiException exception) { formError=exception.Message; }
+        finally { loadingOptions=false; }
+    }
+    private void CloseForm() { showForm = false; operationKey = null; formError = null; }
+    private RenderFragment FieldError(string field) => builder =>
+    {
+        if (fieldErrors.TryGetValue(field, out string[]? messages) && messages.Length > 0)
+            builder.AddMarkupContent(0, $"<span role=\"alert\">{System.Net.WebUtility.HtmlEncode(messages[0])}</span>");
+    };
+    private async Task SaveAsync()
+    {
+        if (saving) return;
+        if(!Centralita.Shared.Validation.SpanishIdentityValidator.IsValidDniOrNie(form.Nif)){fieldErrors=new Dictionary<string,string[]>{{"nif",["Introduce un DNI o NIE válido, incluida su letra de control."]}};return;}
+        saving = true; formError = null; operationKey ??= $"web-res-{Guid.NewGuid():N}";
+        try
+        {
+            if (editingId is long id) await Api.UpdateAsync(id, form, operationKey, lifetime.Token);
+            else await Api.CreateAsync(form, operationKey, lifetime.Token);
+            operationKey = null; showForm = false; await LoadAsync();
+        }
+        catch (Centralita.ApiClient.ApiException exception) when ((int)exception.Problem.Status == 401) { Expire(); }
+        catch (Centralita.ApiClient.ApiException exception) { fieldErrors = exception.Problem.Errors; formError = exception.Message; }
+        finally { saving = false; }
+    }
+    private async Task<bool> DeleteAsync(long id, string reason)
+    {
+        if (saving) return false; saving = true; deleteError = null;
+        try { await Api.DeactivateAsync(id, reason, $"web-res-deactivate-{Guid.NewGuid():N}", lifetime.Token); await LoadAsync(); return true; }
+        catch (Centralita.ApiClient.ApiException exception) when ((int)exception.Problem.Status == 401) { Expire(); return false; }
+        catch (Centralita.ApiClient.ApiException exception) { deleteError = exception.Message; return false; }
+        finally { saving = false; }
+    }
+    private async Task ConfirmDeleteAsync(string reason){if(pendingDelete is null)return;if(await DeleteAsync(pendingDelete.Id,reason))pendingDelete=null;}
+    private void CancelDelete(){pendingDelete=null;deleteError=null;}
+    private async Task ToggleInactiveAsync(){showInactive=!showInactive;if(showInactive)await LoadInactiveAsync();}
+    private async Task LoadInactiveAsync(){try{inactive=await Api.GetInactiveAsync(lifetime.Token);}catch(Centralita.ApiClient.ApiException exception){error=exception.Message;}}
+    private async Task ReactivateAsync(long id){if(saving)return;saving=true;try{await Api.ReactivateAsync(id,$"web-res-reactivate-{Guid.NewGuid():N}",lifetime.Token);await Task.WhenAll(LoadAsync(),LoadInactiveAsync());}catch(Centralita.ApiClient.ApiException exception){error=exception.Message;}finally{saving=false;}}
+    private async Task LoadAsync()
+    {
+        loading = true; error = null;
+        try { page = await Api.GetListAsync(currentPage, 20, search, lifetime.Token); }
+        catch (Centralita.ApiClient.ApiException exception) when ((int)exception.Problem.Status == 401) { Expire(); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) { error = "No se pudo cargar el listado de residentes."; }
+        finally { loading = false; }
+    }
+    private void Expire() => Navigation.NavigateTo("/session-expired", forceLoad: true);
+    public ValueTask DisposeAsync() { lifetime.Cancel(); lifetime.Dispose(); return ValueTask.CompletedTask; }
+}

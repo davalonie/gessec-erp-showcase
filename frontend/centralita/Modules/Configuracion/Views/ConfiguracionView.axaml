@@ -1,0 +1,123 @@
+<UserControl x:Class="centralita.Modules.Configuracion.Views.ConfiguracionView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:centralita.Modules.Configuracion.ViewModels"
+             x:DataType="vm:ConfiguracionViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="TextBox.Campo">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ComboBox.Campo">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Background="{DynamicResource AppBackgroundBrush}" MinWidth="560">
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+
+            <StackPanel MaxWidth="900" HorizontalAlignment="Stretch">
+
+                <!-- CONEXIÓN -->
+                <Border Classes="Card" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="Conexión" Classes="SectionTitle"/>
+                        <TextBlock Text="Direcciones de la API REST y del canal de tiempo real" Classes="MutedText" Margin="0,-8,0,14"/>
+
+                        <Grid ColumnDefinitions="*,16,*">
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="API REST" Classes="SmallLabel"/>
+                                <TextBox Text="{Binding ApiUrl, Mode=TwoWay}" Classes="Campo" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="WebSocket" Classes="SmallLabel"/>
+                                <TextBox Text="{Binding WebSocketUrl, Mode=TwoWay}" Classes="Campo" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- PREFERENCIAS -->
+                <Border Classes="Card" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="Preferencias" Classes="SectionTitle"/>
+                        <TextBlock Text="Apariencia y comportamiento de la aplicación" Classes="MutedText" Margin="0,-8,0,14"/>
+
+                        <Grid Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Tema" Classes="SmallLabel"/>
+                                <ComboBox ItemsSource="{Binding Temas}" SelectedItem="{Binding TemaSeleccionado}"
+                                          Classes="Campo" Width="320" HorizontalAlignment="Left" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel>
+                            <TextBlock Text="Elementos por página en los listados" Classes="SmallLabel"/>
+                            <TextBox Text="{Binding ElementosPorPagina, Mode=TwoWay}" Classes="Campo" Width="160" HorizontalAlignment="Left" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ALERTAS Y SEGURIDAD -->
+                <Border Classes="Card" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="Alertas y seguridad" Classes="SectionTitle"/>
+                        <TextBlock Text="Umbrales de aviso y confirmaciones" Classes="MutedText" Margin="0,-8,0,14"/>
+
+                        <Grid ColumnDefinitions="*,16,*" Margin="0,0,0,14">
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Aviso de caducidad de habilitación (días antes)" Classes="SmallLabel"/>
+                                <TextBox Text="{Binding DiasAvisoHabilitacion, Mode=TwoWay}" Classes="Campo" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Tiempo de respuesta objetivo (minutos)" Classes="SmallLabel"/>
+                                <TextBox Text="{Binding TiempoRespuestaObjetivo, Mode=TwoWay}" Classes="Campo" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <CheckBox Content="Reproducir avisos sonoros en eventos críticos" IsChecked="{Binding AvisosSonoros}"/>
+
+                        <StackPanel Margin="0,14,0,0">
+                            <TextBlock Text="Bloquear sesión tras inactividad (minutos)" Classes="SmallLabel"/>
+                            <TextBox Text="{Binding MinutosBloqueoInactividad, Mode=TwoWay}" Classes="Campo"
+                                     Width="160" HorizontalAlignment="Left" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ACERCA DE -->
+                <Border Classes="Card" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="Acerca de" Classes="SectionTitle"/>
+                        <TextBlock Text="{Binding Version}" Classes="MutedText" Margin="0,-8,0,0"/>
+                        <TextBlock Text="GesSec S.L. · Central de seguridad para urbanizaciones" Classes="MutedText" Margin="0,6,0,0"/>
+                        <Button Content="Exportar registros de diagnóstico" Classes="SecondaryButton"
+                                Command="{Binding ExportarRegistrosCommand}" HorizontalAlignment="Left" Margin="0,14,0,0"
+                                ToolTip.Tip="Crea un ZIP con los registros locales en la carpeta Descargas"
+                                AutomationProperties.Name="Exportar registros de diagnóstico"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- MENSAJE GUARDADO -->
+                <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="12" Padding="14"
+                        Margin="0,0,0,16" IsVisible="{Binding MensajeGuardadoVisible}">
+                    <TextBlock Text="{Binding MensajeGuardado}" Foreground="#047857" FontWeight="SemiBold"/>
+                </Border>
+
+                <!-- BOTONES -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
+                    <Button Content="{DynamicResource Loc_Reset}" Classes="SecondaryButton" Command="{Binding RestablecerCommand}" Margin="0,0,10,0"/>
+                    <Button Content="{DynamicResource Loc_Save}" Classes="PrimaryButton" Command="{Binding GuardarCommand}"/>
+                </StackPanel>
+
+            </StackPanel>
+
+        </ScrollViewer>
+
+    </Grid>
+
+</UserControl>

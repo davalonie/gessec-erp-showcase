@@ -1,0 +1,102 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject centralita.Web.Realtime.WebRealtimeService Realtime
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+@if(alarmToasts.Count>0){<div class="realtime-toast-stack" aria-live="assertive">@foreach(AlarmToast toast in alarmToasts){<aside class="realtime-toast" role="alert" aria-atomic="true"><div class="realtime-toast-icon" aria-hidden="true">🔔</div><div class="realtime-toast-content"><strong>@toast.Title</strong><span>@toast.Subtitle</span><span>@toast.Detail</span><small>@toast.Time</small></div><button class="realtime-toast-close" aria-label="Cerrar aviso" @onclick="()=>DismissAlarmToast(toast)">×</button></aside>}</div>}
+
+<header class="app-header">
+    <a class="brand" href="/" aria-label="GESSEC Centralita">
+        <img class="brand-mark" src="/images/gessec-logo.svg" alt="" aria-hidden="true" />
+        <span><strong>GESSEC</strong><small>Centralita operativa</small></span>
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Abrir navegación" aria-expanded="@menuOpen" @onclick="() => menuOpen = !menuOpen">☰ Menú</button>
+    <AuthorizeView>
+        <Authorized>
+            <form class="logout-form" method="post" action="/auth/logout">
+                <AntiforgeryToken /><button class="button-secondary" type="submit">Cerrar sesión</button>
+            </form>
+        </Authorized>
+    </AuthorizeView>
+</header>
+<AuthorizeView>
+    <Authorized>
+        <div class="app-shell">
+            <aside class="side-nav @(menuOpen ? "side-nav-open" : null)">
+                <nav aria-label="Navegación principal">
+                    <NavLink href="/centro-operativo" @onclick="CloseMenu">Centro operativo</NavLink><NavLink href="/llamadas" @onclick="CloseMenu">Llamadas</NavLink>
+                    <NavLink href="/incidencias" @onclick="CloseMenu">Incidencias</NavLink><NavLink href="/alarmas" @onclick="CloseMenu">Alarmas</NavLink>
+                    <NavLink href="/activaciones" @onclick="CloseMenu">Activaciones</NavLink><NavLink href="/patrullas" @onclick="CloseMenu">Patrullas</NavLink>
+                    <NavLink href="/cuadrante" @onclick="CloseMenu">Cuadrante</NavLink><NavLink href="/vehiculos" @onclick="CloseMenu">Vehículos</NavLink>
+                    <NavLink href="/urbanizaciones" @onclick="CloseMenu">Urbanizaciones</NavLink><NavLink href="/empleados" @onclick="CloseMenu">Empleados</NavLink>
+                    <NavLink href="/residentes" @onclick="CloseMenu">Residentes</NavLink><NavLink href="/informes" @onclick="CloseMenu">Informes</NavLink>
+                    <NavLink href="/configuracion" @onclick="CloseMenu">Configuración</NavLink>
+                </nav>
+            </aside>
+            <main class="page-content">@Body</main>
+        </div>
+    </Authorized>
+    <NotAuthorized><main class="page-content">@Body</main></NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private bool menuOpen;
+    private bool started;
+    private readonly List<AlarmToast> alarmToasts = [];
+    private void CloseMenu() => menuOpen = false;
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || started) return Task.CompletedTask;
+        started = true;
+        Realtime.Changed += OnRealtimeChanged;
+        Realtime.AlarmReceived += OnAlarmReceived;
+        Realtime.Start();
+        return Task.CompletedTask;
+    }
+
+    private void OnRealtimeChanged() => _ = InvokeAsync(() =>
+    {
+        if (Realtime.Status == "Sesión caducada") Navigation.NavigateTo("/session-expired", true);
+        StateHasChanged();
+    });
+
+    private void OnAlarmReceived(string body) => _ = InvokeAsync(async () =>
+    {
+        AlarmToast? toast = BuildAlarmToast(body);
+        if (toast is not null)
+        {
+            alarmToasts.Insert(0, toast);
+            while (alarmToasts.Count > 6) alarmToasts.RemoveAt(alarmToasts.Count - 1);
+            if (Realtime.AudioEnabled) await JS.InvokeVoidAsync("centralitaRealtime.alert");
+        }
+        StateHasChanged();
+    });
+
+    private static AlarmToast? BuildAlarmToast(string body)
+    {
+        try
+        {
+            Centralita.Shared.Activaciones.ActivacionDto? dto = System.Text.Json.JsonSerializer.Deserialize<Centralita.Shared.Activaciones.ActivacionDto>(body, Centralita.ApiClient.JsonDefaults.Options);
+            if (dto is null) return null;
+            string tipo = StatusBadge.Humanize(dto.Alarma?.Tipo);
+            string urbanizacion = dto.Alarma?.Zona?.Urbanizacion?.Nombre ?? string.Empty;
+            string zona = dto.Alarma?.Zona?.Direccion ?? dto.Alarma?.Zona?.Descripcion ?? string.Empty;
+            string ubicacion = !string.IsNullOrWhiteSpace(urbanizacion) && !string.IsNullOrWhiteSpace(zona) ? $"{urbanizacion} · {zona}" : !string.IsNullOrWhiteSpace(urbanizacion) ? urbanizacion : !string.IsNullOrWhiteSpace(zona) ? zona : dto.Alarma is not null ? $"Alarma #{dto.Alarma.Id}" : "Origen desconocido";
+            string hora = centralita.Web.Localization.MadridDateTimeFormatter.Format(dto.Momento, "HH:mm:ss", centralita.Web.Localization.MadridDateTimeFormatter.Format(DateTimeOffset.UtcNow.ToString("O"), "HH:mm:ss"));
+            return new($"Alarma activada: {tipo}", ubicacion, $"Estado: {dto.EstadoActivacion ?? "NUEVA"}", hora);
+        }
+        catch { return null; }
+    }
+
+    private void DismissAlarmToast(AlarmToast toast) => alarmToasts.Remove(toast);
+    private sealed record AlarmToast(string Title, string Subtitle, string Detail, string Time);
+
+    public ValueTask DisposeAsync()
+    {
+        Realtime.Changed -= OnRealtimeChanged;
+        Realtime.AlarmReceived -= OnAlarmReceived;
+        return ValueTask.CompletedTask;
+    }
+}

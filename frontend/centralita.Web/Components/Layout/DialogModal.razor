@@ -1,0 +1,33 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
+    <section @ref="panel" class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="@titleId" tabindex="-1" @onkeydown="HandleKeyAsync" @onclick:stopPropagation>
+        <header class="modal-header">
+            <div><span class="eyebrow">Centralita</span><h2 id="@titleId">@Title</h2></div>
+            @if (OnClose.HasDelegate)
+            {
+                <button class="modal-close" type="button" aria-label="Cerrar" title="Cerrar" @onclick="CloseAsync">×</button>
+            }
+        </header>
+        <div class="modal-body">@ChildContent</div>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly string titleId = $"dialog-{Guid.NewGuid():N}";
+    private ElementReference panel;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("gessecUi.openModal", panel);
+    }
+
+    private Task CloseAsync() => OnClose.HasDelegate ? OnClose.InvokeAsync() : Task.CompletedTask;
+    private Task HandleKeyAsync(KeyboardEventArgs args) => args.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+    public async ValueTask DisposeAsync() { try { await JS.InvokeVoidAsync("gessecUi.closeModal"); } catch (JSDisconnectedException) { } }
+}
