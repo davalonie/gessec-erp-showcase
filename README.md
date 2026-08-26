@@ -1,7 +1,9 @@
 # GESSEC ERP
-
-Plataforma de gestión para empresas de seguridad: centralita Avalonia, API Spring
-Boot, PostgreSQL, RabbitMQ y servicio Python de informes PDF.
+> **Repositorio de exposición**
+>
+> Este repositorio es una copia pública de muestra del proyecto **GESSEC**. Contiene una instantánea saneada del código fuente y no incluye el historial de desarrollo del repositorio original, credenciales, secretos ni configuraciones privadas.
+>
+> Su finalidad es exclusivamente mostrar la arquitectura, las tecnologías empleadas y el resultado del proyecto. Plataforma de gestión para empresas de seguridad: centralita Avalonia, API Spring Boot, PostgreSQL, RabbitMQ y servicio Python de informes PDF.
 
 ## Arquitectura
 
