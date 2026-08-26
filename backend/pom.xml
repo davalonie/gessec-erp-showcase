@@ -29,7 +29,7 @@
 		<postgresql.version>42.7.12</postgresql.version>
 		<rabbit-amqp-client.version>5.33.1</rabbit-amqp-client.version>
 		<org.mapstruct.version>1.6.3</org.mapstruct.version>
-		<org.projectlombok.version>1.18.36</org.projectlombok.version>
+		<org.projectlombok.version>1.18.46</org.projectlombok.version>
 		<lombok.mapstruct.binding.version>0.2.0</lombok.mapstruct.binding.version>
 	</properties>
 
